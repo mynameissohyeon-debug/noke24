@@ -1,0 +1,326 @@
+# -*- coding: utf-8 -*-
+"""노크24 웹 서버 (FastAPI).
+
+- 로그인 없음. 개인정보 수집 없음.
+- 엔노이아 키는 서버 환경변수로만 사용하며 화면·응답·로그로 내보내지 않는다.
+- AI 호출 실패·한도 초과 시 기본 문장(템플릿)으로 대체하고, 화면에 출처(AI/기본 문장)를 표시한다.
+"""
+import gzip
+import json
+import logging
+import os
+import shutil
+import sqlite3
+import tempfile
+import threading
+import time
+from collections import OrderedDict, deque
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import textgen
+from .ennoia import EnnoiaClient, EnnoiaError
+
+log = logging.getLogger("noke24")
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+DB_PATH = os.environ.get("DB_PATH", str(BASE_DIR / "data" / "noke24.sqlite"))
+
+
+def _resolve_db(path):
+    """`<path>.gz` 압축본이 있으면 임시 폴더에 풀어 그 파일을 사용(깃허브 업로드 한도·저장소 용량 때문에 압축본으로 보관). 없으면 path 그대로."""
+    gz = path + ".gz"
+    if not os.path.exists(gz):
+        return path
+    try:
+        st = os.stat(gz)
+        out = os.path.join(tempfile.gettempdir(), f"noke24-{int(st.st_mtime)}-{st.st_size}.sqlite")
+        if not os.path.exists(out):
+            part = f"{out}.{os.getpid()}.part"
+            with gzip.open(gz, "rb") as src, open(part, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            os.replace(part, out)
+        return out
+    except Exception:
+        log.exception("압축된 데이터 파일을 읽지 못했습니다")
+        return path
+
+
+DB_FILE = _resolve_db(DB_PATH)
+CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "").strip()
+AI_PER_IP = int(os.environ.get("AI_PER_IP_10MIN", "12"))      # IP당 10분 AI 생성 횟수
+AI_DAILY_CAP = int(os.environ.get("AI_DAILY_CAP", "1500"))    # 서버 전체 하루 AI 생성 횟수(토큰 보호)
+
+app = FastAPI(title="노크24", docs_url=None, redoc_url=None, openapi_url=None)
+ennoia = EnnoiaClient()
+
+_local = threading.local()
+
+
+def db():
+    con = getattr(_local, "con", None)
+    if con is None:
+        if not os.path.exists(DB_FILE):
+            raise HTTPException(503, "데이터 파일이 아직 준비되지 않았습니다.")
+        con = sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True, check_same_thread=False)
+        con.row_factory = sqlite3.Row
+        _local.con = con
+    return con
+
+
+_meta_cache = {"t": 0, "v": None}
+
+
+def get_meta():
+    if _meta_cache["v"] is not None and time.time() - _meta_cache["t"] < 60:
+        return _meta_cache["v"]
+    rows = db().execute("SELECT key, value FROM meta").fetchall()
+    m = {r["key"]: r["value"] for r in rows}
+    out = {
+        "base_month": m.get("base_month", ""),
+        "months": json.loads(m.get("months", "[]")),
+        "source": m.get("source", "real"),
+        "mask_names": m.get("mask_names", "1") == "1",
+        "name_mode": m.get("name_mode", "mask" if m.get("mask_names", "1") == "1" else "real"),
+        "grade_hit": json.loads(m.get("grade_hit", "null")),
+        "zero_hit": json.loads(m.get("zero_hit", "null")),     # 신규취득 0·상실 있음 유형의 등급별 과거 검증(없을 수 있음)
+        "window_months": int(m.get("window_months", "3")),
+        "model": m.get("model", ""),
+    }
+    _meta_cache.update(t=time.time(), v=out)
+    return out
+
+
+# ------------------------------------------------------------------ 보안 헤더
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    if request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# ------------------------------------------------------------------ 요청 제한·캐시
+class Limiter:
+    def __init__(self, n, window):
+        self.n, self.window, self.hits, self.lock = n, window, {}, threading.Lock()
+
+    def allow(self, key):
+        now = time.time()
+        with self.lock:
+            q = self.hits.setdefault(key, deque())
+            while q and now - q[0] > self.window:
+                q.popleft()
+            if len(q) >= self.n:
+                return False
+            q.append(now)
+            if len(self.hits) > 5000:
+                self.hits = {k: v for k, v in self.hits.items() if v and now - v[-1] <= self.window}
+            return True
+
+
+ai_limiter = Limiter(AI_PER_IP, 600)
+_daily = {"day": "", "n": 0}
+_daily_lock = threading.Lock()
+_cache = OrderedDict()
+_cache_lock = threading.Lock()
+
+
+def client_ip(request: Request):
+    xff = request.headers.get("x-forwarded-for", "")
+    return (xff.split(",")[0].strip() if xff else (request.client.host if request.client else "?")) or "?"
+
+
+def daily_ok():
+    day = time.strftime("%Y-%m-%d")
+    with _daily_lock:
+        if _daily["day"] != day:
+            _daily.update(day=day, n=0)
+        if _daily["n"] >= AI_DAILY_CAP:
+            return False
+        _daily["n"] += 1
+        return True
+
+
+def cache_get(k):
+    with _cache_lock:
+        v = _cache.get(k)
+        if v is not None:
+            _cache.move_to_end(k)
+        return v
+
+
+def cache_put(k, v):
+    with _cache_lock:
+        _cache[k] = v
+        while len(_cache) > 3000:
+            _cache.popitem(last=False)
+
+
+# ------------------------------------------------------------------ 변환
+def brief(r):
+    return {
+        "id": r["id"], "name": r["name"], "region": r["region"], "dong": r["dong"],
+        "ind_label": r["ind_label"], "ind_name": r["ind_name"], "grade": r["grade"],
+        "cnt": r["cnt"], "new3": r["new3"], "persist3": r["persist3"], "lost3": r["lost3"], "post": r["post_state"],
+    }
+
+
+BIZ_SQL = """SELECT b.*, r.sido || ' ' || r.name AS region, COALESCE(i.label, b.ind2) AS ind_label
+             FROM biz b JOIN region r ON r.id=b.region_id LEFT JOIN industry i ON i.code=b.ind2 """
+
+
+def detail(r):
+    meta = get_meta()
+    months = meta["months"]
+    series = [int(x) for x in (r["series"] or "").split(",") if x != ""]
+    d = brief(r)
+    d.update({
+        "top_pct": r["top_pct"], "size_band": r["size_band"], "net3": r["net3"],
+        "series": series, "series_months": months[-len(series):] if series else [],
+        "base_month": meta["base_month"], "window_months": meta["window_months"],
+    })
+    item = None
+    if r["post_state"] == "has" and r["post_json"]:
+        try:
+            item = json.loads(r["post_json"])
+        except ValueError:
+            item = None
+    d["post_detail"] = {"state": r["post_state"], "synthetic": True, "item": item}
+    return d
+
+
+def get_biz(bid):
+    row = db().execute(BIZ_SQL + "WHERE b.id=?", (bid,)).fetchone()
+    if not row:
+        raise HTTPException(404, "사업장을 찾을 수 없습니다.")
+    return row
+
+
+# ------------------------------------------------------------------ API
+@app.api_route("/healthz", methods=["GET", "HEAD"])
+def healthz():
+    return {"ok": True}
+
+
+@app.get("/api/meta")
+def api_meta():
+    m = get_meta()
+    return {**m, "contact_email": CONTACT_EMAIL, "ai_enabled": ennoia.enabled}
+
+
+@app.get("/api/regions")
+def api_regions():
+    rows = db().execute("SELECT id, sido, name, n FROM region ORDER BY sido, name").fetchall()
+    out, cur = [], None
+    for r in rows:
+        if cur is None or cur["sido"] != r["sido"]:
+            cur = {"sido": r["sido"], "items": []}
+            out.append(cur)
+        cur["items"].append({"id": r["id"], "name": r["name"], "n": r["n"]})
+    return out
+
+
+@app.get("/api/industries")
+def api_industries(region_id: int = Query(0, ge=0)):
+    if region_id:
+        rows = db().execute(
+            "SELECT b.ind2 AS code, COALESCE(i.label, b.ind2) AS label, COUNT(*) AS n FROM biz b "
+            "LEFT JOIN industry i ON i.code=b.ind2 WHERE b.region_id=? GROUP BY b.ind2 ORDER BY n DESC", (region_id,)).fetchall()
+    else:
+        rows = db().execute(
+            "SELECT b.ind2 AS code, COALESCE(i.label, b.ind2) AS label, COUNT(*) AS n FROM biz b "
+            "LEFT JOIN industry i ON i.code=b.ind2 GROUP BY b.ind2 ORDER BY n DESC").fetchall()
+    return [{"code": r["code"], "label": r["label"], "n": r["n"]} for r in rows]
+
+
+@app.get("/api/search")
+def api_search(region_id: int = Query(..., ge=1), ind2: str = Query("", max_length=4),
+               grade: str = Query("", max_length=1), no_post: bool = False,
+               limit: int = Query(20, ge=1, le=50), offset: int = Query(0, ge=0, le=2000)):
+    where, args = ["b.region_id=?"], [region_id]
+    if ind2:
+        where.append("b.ind2=?"); args.append(ind2)
+    if grade in ("상", "중", "하"):
+        where.append("b.grade=?"); args.append(grade)
+    if no_post:
+        where.append("b.post_state='none'")
+    w = " WHERE " + " AND ".join(where)
+    total = db().execute("SELECT COUNT(*) FROM biz b" + w, args).fetchone()[0]
+    rows = db().execute(BIZ_SQL + w + " ORDER BY b.score DESC LIMIT ? OFFSET ?", args + [limit, offset]).fetchall()
+    return {"total": total, "items": [brief(r) for r in rows]}
+
+
+@app.get("/api/biz/{bid}")
+def api_biz(bid: int):
+    return detail(get_biz(bid))
+
+
+def _generate(kind, key, prompt, fallback, request):
+    """AI 생성 → 검사 → 실패 시 기본 문장. (text, source) 반환"""
+    if not ennoia.enabled:
+        return fallback, "template"
+    if not ai_limiter.allow(client_ip(request)):
+        return fallback, "limited"
+    if not daily_ok():
+        return fallback, "limited"
+    try:
+        txt = textgen.clean_output(ennoia.complete(prompt))
+    except EnnoiaError as e:
+        log.warning("ennoia %s failed: %s", kind, e)
+        return fallback, "template"
+    if txt is None:
+        log.warning("ennoia %s output rejected by guard", kind)
+        return fallback, "template"
+    return txt, "ai"
+
+
+@app.post("/api/biz/{bid}/explain")
+def api_explain(bid: int, request: Request):
+    row = get_biz(bid)
+    ck = f"x:{bid}:{get_meta()['base_month']}"
+    hit = cache_get(ck)
+    if hit:
+        return {**hit, "cached": True}
+    d = detail(row)
+    facts = textgen.build_facts(d, get_meta())
+    text, src = _generate("explain", ck, textgen.prompt_explain(facts), textgen.template_explain(facts), request)
+    out = {"text": text, "source": src, "cached": False}
+    if src == "ai":          # AI 결과만 캐시(한도·장애 때의 기본 문장은 캐시하지 않음)
+        cache_put(ck, {"text": text, "source": src})
+    return out
+
+
+class DraftIn(BaseModel):
+    job: str = Field("", max_length=60)
+    intro: str = Field("", max_length=200)
+
+
+@app.post("/api/biz/{bid}/draft")
+def api_draft(bid: int, body: DraftIn, request: Request):
+    row = get_biz(bid)
+    d = detail(row)
+    facts = textgen.build_facts(d, get_meta())
+    job, intro = body.job.strip(), body.intro.strip()
+    text, src = _generate("draft", f"d:{bid}", textgen.prompt_draft(facts, job, intro),
+                          textgen.template_draft(facts, job, intro), request)
+    return {"text": text, "source": src}
+
+
+# ------------------------------------------------------------------ 화면
+@app.api_route("/", methods=["GET", "HEAD"])
+def index():
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
