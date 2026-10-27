@@ -1,0 +1,4 @@
+# 데이터 파일(noke24.sqlite) 만들기 전용 — Colab 등에서 1회 실행
+pandas>=2.2
+numpy>=1.26
+scikit-learn>=1.4

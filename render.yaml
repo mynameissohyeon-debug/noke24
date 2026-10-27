@@ -1,0 +1,28 @@
+# Render Blueprint — 저장소 루트에 두고 'New → Blueprint'로 연결
+services:
+  - type: web
+    name: noke24
+    runtime: python
+    plan: free            # 심사 기간(11/5~11/19) 상시 접속이 필요하면 starter 로 변경 (README 참고)
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: LLM_MODE
+        value: auto
+      - key: ENNOIA_API_KEY
+        sync: false
+      - key: ENNOIA_PROJECT
+        sync: false
+      - key: ENNOIA_AGENT_ID
+        sync: false
+      - key: ENNOIA_AGENT_VERSION
+        value: "1"
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: AI_PER_IP_10MIN
+        value: "12"
+      - key: AI_DAILY_CAP
+        value: "1500"
