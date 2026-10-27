@@ -5,10 +5,13 @@
 - 엔노이아 키는 서버 환경변수로만 사용하며 화면·응답·로그로 내보내지 않는다.
 - AI 호출 실패·한도 초과 시 기본 문장(템플릿)으로 대체하고, 화면에 출처(AI/기본 문장)를 표시한다.
 """
+import gzip
 import json
 import logging
 import os
+import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 from collections import OrderedDict, deque
@@ -26,6 +29,28 @@ log = logging.getLogger("noke24")
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DB_PATH = os.environ.get("DB_PATH", str(BASE_DIR / "data" / "noke24.sqlite"))
+
+
+def _resolve_db(path):
+    """`<path>.gz` 압축본이 있으면 임시 폴더에 풀어 그 파일을 사용(깃허브 업로드 한도·저장소 용량 때문에 압축본으로 보관). 없으면 path 그대로."""
+    gz = path + ".gz"
+    if not os.path.exists(gz):
+        return path
+    try:
+        st = os.stat(gz)
+        out = os.path.join(tempfile.gettempdir(), f"noke24-{int(st.st_mtime)}-{st.st_size}.sqlite")
+        if not os.path.exists(out):
+            part = f"{out}.{os.getpid()}.part"
+            with gzip.open(gz, "rb") as src, open(part, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            os.replace(part, out)
+        return out
+    except Exception:
+        log.exception("압축된 데이터 파일을 읽지 못했습니다")
+        return path
+
+
+DB_FILE = _resolve_db(DB_PATH)
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "").strip()
 AI_PER_IP = int(os.environ.get("AI_PER_IP_10MIN", "12"))      # IP당 10분 AI 생성 횟수
 AI_DAILY_CAP = int(os.environ.get("AI_DAILY_CAP", "1500"))    # 서버 전체 하루 AI 생성 횟수(토큰 보호)
@@ -39,9 +64,9 @@ _local = threading.local()
 def db():
     con = getattr(_local, "con", None)
     if con is None:
-        if not os.path.exists(DB_PATH):
+        if not os.path.exists(DB_FILE):
             raise HTTPException(503, "데이터 파일이 아직 준비되지 않았습니다.")
-        con = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, check_same_thread=False)
+        con = sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True, check_same_thread=False)
         con.row_factory = sqlite3.Row
         _local.con = con
     return con
@@ -182,7 +207,7 @@ def get_biz(bid):
 
 
 # ------------------------------------------------------------------ API
-@app.get("/healthz")
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 def healthz():
     return {"ok": True}
 
@@ -292,7 +317,7 @@ def api_draft(bid: int, body: DraftIn, request: Request):
 
 
 # ------------------------------------------------------------------ 화면
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def index():
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
