@@ -93,11 +93,12 @@ def template_explain(f):
     return " ".join(parts)
 
 
-def template_draft(f, job, intro):
-    job = (job or "").strip() or "관련 직무"
+def template_draft(f, job, intro, career="", want_ind=""):
+    job = (job or "").strip() or (want_ind or "").strip() or "관련 직무"
     intro = (intro or "").strip()
+    who = {"신입": "신입으로 ", "경력": "관련 경력을 살려 "}.get(career, "")
     lines = ["안녕하세요.",
-             f"{f['소재지']}에서 {job} 분야 일자리를 찾고 있는 구직자입니다."]
+             f"{f['소재지']}에서 {who}{job} 분야 일자리를 찾고 있는 구직자입니다."]
     if intro:
         lines.append(intro if intro.endswith(("다.", "요.", ".", "니다")) else intro + ".")
     lines.append("공개된 자료를 보고 문의드립니다. 혹시 지원 가능한 직무나 채용 절차가 있다면 안내해 주실 수 있을까요?")
@@ -120,13 +121,15 @@ def prompt_explain(f):
     )
 
 
-def prompt_draft(f, job, intro):
+def prompt_draft(f, job, intro, career="", want_ind=""):
     import json
     return (
         "TASK=DRAFT\n"
         "구직자가 사업장 공식 채널에 보낼 정중한 첫 문의 문구 초안을 4~6문장으로 작성하세요.\n"
-        "규칙: 사실에 없는 경력·자격을 만들지 말 것 / 사업장이 채용 중이라고 단정하지 말 것('혹시 지원 가능한 직무가 있는지' 같은 문의 형태) / "
+        "규칙: 사실에 없는 경력·자격을 만들지 말 것(경력구분이 '경력'이어도 구체적 연차·회사·성과는 지어내지 말 것) / "
+        "사업장이 채용 중이라고 단정하지 말 것('혹시 지원 가능한 직무가 있는지' 같은 문의 형태) / "
         "구직자 이름·연락처는 쓰지 말 것 / URL·전화번호·이메일 금지.\n"
+        f"구직자 프로필(모의) — 희망지역: {f.get('소재지', '')} / 희망업종: {want_ind or '미입력'} / 경력구분: {career or '미입력'}\n"
         f"희망 직무: {job or '미입력'}\n구직자 소개: {intro or '미입력'}\n"
         "사업장 사실(JSON):\n" + json.dumps({k: f[k] for k in ("사업장명(가림 처리)", "소재지", "업종")}, ensure_ascii=False)
     )

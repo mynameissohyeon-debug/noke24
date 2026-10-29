@@ -304,6 +304,8 @@ def api_explain(bid: int, request: Request):
 class DraftIn(BaseModel):
     job: str = Field("", max_length=60)
     intro: str = Field("", max_length=200)
+    career: str = Field("", max_length=4)       # 경력구분(합성 구직자 프로필): 신입 / 경력 / 미선택
+    want_ind: str = Field("", max_length=30)    # 희망업종(검색에서 고른 업종명)
 
 
 @app.post("/api/biz/{bid}/draft")
@@ -312,8 +314,10 @@ def api_draft(bid: int, body: DraftIn, request: Request):
     d = detail(row)
     facts = textgen.build_facts(d, get_meta())
     job, intro = body.job.strip(), body.intro.strip()
-    text, src = _generate("draft", f"d:{bid}", textgen.prompt_draft(facts, job, intro),
-                          textgen.template_draft(facts, job, intro), request)
+    career = body.career.strip() if body.career.strip() in ("신입", "경력") else ""
+    want_ind = " ".join(body.want_ind.split())
+    text, src = _generate("draft", f"d:{bid}", textgen.prompt_draft(facts, job, intro, career, want_ind),
+                          textgen.template_draft(facts, job, intro, career, want_ind), request)
     return {"text": text, "source": src}
 
 
