@@ -121,6 +121,10 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .official{margin:14px 0 6px}
 .foot{border-top:1px solid var(--line);background:#fff;color:var(--muted);font-size:13px;padding:18px 0 28px}
 .foot p{margin:4px 0}
+.limits{margin:8px 0;border:1px solid var(--line);border-radius:10px;background:#fafbff;padding:8px 12px}
+.limits summary{cursor:pointer;font-weight:700;color:var(--primary);min-height:32px;display:flex;align-items:center}
+.limits ul{margin:6px 0 4px;padding-left:18px}
+.limits li{margin:5px 0;line-height:1.55}
 
 @media (max-width:680px){
   .grid3,.grid2{grid-template-columns:1fr}
