@@ -213,10 +213,10 @@ function renderPost(d) {
   } else if (pd.state === 'has' && pd.item) {
     const it = pd.item;
     const c = el('div', 'postcard');
-    c.appendChild(el('strong', null, `${it.title}`));
     const dl = el('dl');
-    [['근무지역', it.region], ['경력', it.career], ['학력', it.education], ['급여', `${it.pay_type} · ${it.pay}`],
-     ['등록·마감', `${it.reg_date} ~ ${it.close_date}`], ['공고번호', it.wanted_no]].forEach(([k, v]) => {
+    // 1차 데이터 활용 명세 연번 6(합성 채용공고) 항목 그대로: 구인인증번호, 회사명, 채용제목, 근무지역, 등록일자, 마감일자
+    [['회사명', d.name], ['채용제목', it.title], ['근무지역', it.region], ['등록일자', it.reg_date],
+     ['마감일자', it.close_date], ['구인인증번호', it.wanted_no]].forEach(([k, v]) => {
       dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v));
     });
     c.appendChild(dl);
@@ -231,8 +231,22 @@ function resetAi() {
   ['#d-explain', '#d-draft'].forEach(s => { $(s).hidden = true; });
   $('#d-explain-text').textContent = ''; $('#d-draft-text').value = ''; $('#d-draft-text').style.height = ''; $('#copy-msg').textContent = '';
   $('#job').value = ''; $('#intro').value = '';
+  const c0 = document.querySelector('input[name="career"][value=""]'); if (c0) c0.checked = true;
   $('#btn-explain').disabled = false; $('#btn-explain').textContent = 'AI 설명 보기';
   $('#btn-draft').disabled = false; $('#btn-draft').textContent = '초안 만들기';
+}
+/* 1차 데이터 활용 명세 연번 5(합성 구직자 프로필): 희망업종·희망지역(시군구)·경력구분 */
+function wantInd() {
+  const s = $('#ind'), o = s && s.selectedOptions && s.selectedOptions[0];
+  return (o && o.value) ? o.text.replace(/\s*\([\d,]+곳\)\s*$/, '') : '';
+}
+function careerValue() {
+  const r = document.querySelector('input[name="career"]:checked');
+  return r ? r.value : '';
+}
+function renderProfile(d) {
+  $('#profile-region').textContent = d.region || '-';
+  $('#profile-ind').textContent = wantInd() || '전체 업종';
 }
 function srcLabel(s, withNumbers = true) {
   if (s === 'ai') return withNumbers ? 'AI가 생성한 문장입니다 (참고용, 수치는 위 표시와 같습니다).' : 'AI가 생성한 문장입니다 (참고용).';
@@ -255,6 +269,7 @@ async function showDetail(id) {
     const g = $('#d-grade');
     g.className = `badge g-${d.grade}`; g.textContent = `신호 ${d.grade}`;
     $('#d-meta').textContent = [d.region, d.dong, d.ind_label].filter(Boolean).join(' · ') + ` · 규모 ${d.size_band}`;
+    renderProfile(d);
     const w = d.window_months;
     const stats = $('#d-stats'); stats.textContent = '';
     const sm = d.series_months || [];
@@ -339,7 +354,7 @@ async function doDraft() {
   btn.disabled = true; btn.textContent = '초안을 만드는 중…';
   try {
     const r = await api(`/api/biz/${state.bizId}/draft`, {
-      method: 'POST', body: JSON.stringify({ job: $('#job').value, intro: $('#intro').value }),
+      method: 'POST', body: JSON.stringify({ job: $('#job').value, intro: $('#intro').value, career: careerValue(), want_ind: wantInd() }),
     });
     $('#d-draft').hidden = false;
     $('#d-draft-text').value = r.text;
@@ -375,6 +390,7 @@ async function init() {
   $('#btn-copy').addEventListener('click', doCopy);
   document.querySelectorAll('.chip-btn').forEach(b => b.addEventListener('click', () => {
     $('#job').value = b.dataset.job; $('#intro').value = b.dataset.intro;
+    const cr = document.querySelector(`input[name="career"][value="${b.dataset.career || ''}"]`); if (cr) cr.checked = true;
   }));
   try {
     state.meta = await api('/api/meta');
