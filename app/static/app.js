@@ -229,7 +229,7 @@ function renderPost(d) {
 
 function resetAi() {
   ['#d-explain', '#d-draft'].forEach(s => { $(s).hidden = true; });
-  $('#d-explain-text').textContent = ''; $('#d-draft-text').value = ''; $('#copy-msg').textContent = '';
+  $('#d-explain-text').textContent = ''; $('#d-draft-text').value = ''; $('#d-draft-text').style.height = ''; $('#copy-msg').textContent = '';
   $('#job').value = ''; $('#intro').value = '';
   $('#btn-explain').disabled = false; $('#btn-explain').textContent = 'AI 설명 보기';
   $('#btn-draft').disabled = false; $('#btn-draft').textContent = '초안 만들기';
@@ -316,6 +316,12 @@ async function doExplain() {
     btn.textContent = 'AI 설명 보기';
   } finally { btn.disabled = false; }
 }
+function fitDraft() {
+  // 초안 글상자를 내용 길이에 맞춰 늘려 휴대폰에서도 전체가 한눈에 보이게 함
+  const ta = $('#d-draft-text');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight + 4, 640) + 'px';
+}
 async function doDraft() {
   const btn = $('#btn-draft');
   btn.disabled = true; btn.textContent = '초안을 만드는 중…';
@@ -325,6 +331,7 @@ async function doDraft() {
     });
     $('#d-draft').hidden = false;
     $('#d-draft-text').value = r.text;
+    fitDraft();
     $('#d-draft-src').textContent = srcLabel(r.source, false) + ' 내용을 고쳐서 사용하세요.';
     $('#copy-msg').textContent = '';
     btn.textContent = '다시 만들기';
@@ -345,6 +352,7 @@ async function doCopy() {
 
 /* ---------- 시작 ---------- */
 async function init() {
+  $('#d-draft-text').addEventListener('input', fitDraft);
   $('#sido').addEventListener('change', onSido);
   $('#sgg').addEventListener('change', onSgg);
   $('#form').addEventListener('submit', ev => { ev.preventDefault(); runSearch(false); });
