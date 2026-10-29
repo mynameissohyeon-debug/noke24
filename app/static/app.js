@@ -234,8 +234,8 @@ function resetAi() {
   $('#btn-explain').disabled = false; $('#btn-explain').textContent = 'AI 설명 보기';
   $('#btn-draft').disabled = false; $('#btn-draft').textContent = '초안 만들기';
 }
-function srcLabel(s) {
-  if (s === 'ai') return 'AI가 생성한 문장입니다 (참고용, 수치는 위 표시와 같습니다).';
+function srcLabel(s, withNumbers = true) {
+  if (s === 'ai') return withNumbers ? 'AI가 생성한 문장입니다 (참고용, 수치는 위 표시와 같습니다).' : 'AI가 생성한 문장입니다 (참고용).';
   if (s === 'limited') return '요청이 많아 기본 문장으로 안내합니다.';
   return '기본 문장으로 안내합니다.';
 }
@@ -325,7 +325,7 @@ async function doDraft() {
     });
     $('#d-draft').hidden = false;
     $('#d-draft-text').value = r.text;
-    $('#d-draft-src').textContent = srcLabel(r.source) + ' 내용을 고쳐서 사용하세요.';
+    $('#d-draft-src').textContent = srcLabel(r.source, false) + ' 내용을 고쳐서 사용하세요.';
     $('#copy-msg').textContent = '';
     btn.textContent = '다시 만들기';
   } catch (e) {
