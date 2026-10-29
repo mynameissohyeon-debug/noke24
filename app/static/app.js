@@ -257,9 +257,21 @@ async function showDetail(id) {
     $('#d-meta').textContent = [d.region, d.dong, d.ind_label].filter(Boolean).join(' · ') + ` · 규모 ${d.size_band}`;
     const w = d.window_months;
     const stats = $('#d-stats'); stats.textContent = '';
-    [[`최근 ${w}개월 신규취득`, `${d.new3}`, '명'], ['신규취득이 확인된 달', `${d.persist3}/${w}`, '개월'],
-     [`최근 ${w}개월 상실`, `${d.lost3 || 0}`, '명'],
-     ['전국 신호 순위', `상위 ${Math.max(1, Math.ceil(d.top_pct))}`, '%']].forEach(([k, v, u]) => {
+    const sm = d.series_months || [];
+    const total = (d.series || []).reduce((a, b) => a + b, 0);
+    const net = (d.net3 != null) ? d.net3 : (d.new3 - (d.lost3 || 0));
+    const ratio = d.cnt > 0 ? (d.new3 / d.cnt * 100) : 0;
+    const tiles = [
+      [`최근 ${w}개월 신규취득`, `${d.new3}`, '명'],
+      ['신규취득이 확인된 달', `${d.persist3}/${w}`, '개월'],
+      [`최근 ${w}개월 상실`, `${d.lost3 || 0}`, '명'],
+      ['전국 신호 순위', `상위 ${Math.max(1, Math.ceil(d.top_pct))}`, '%'],
+      [`순증감 (신규취득−상실)`, `${net > 0 ? '+' : (net < 0 ? '−' : '')}${Math.abs(net).toLocaleString()}`, '명'],
+      ['신규 비율 (신규취득÷가입자)', ratio >= 10 ? ratio.toFixed(0) : ratio.toFixed(1), '%'],
+    ];
+    if (sm.length >= 2) tiles.push([`${monthShort(sm[0])}~${monthShort(sm[sm.length - 1])} 신규취득 합 (${sm.length}개월)`, `${total.toLocaleString()}`, '명']);
+    tiles.push(['현재 가입자수', `${d.cnt.toLocaleString()}`, '명']);
+    tiles.forEach(([k, v, u]) => {
       const s = el('div', 'stat');
       s.appendChild(el('div', 'k', k));
       const val = el('div', 'v', v); val.appendChild(el('small', null, ` ${u}`)); s.appendChild(val);
