@@ -29,6 +29,10 @@ async function api(path, opts) {
 }
 
 /* ---------- 공통 표시 ---------- */
+function isMock() { return !(state.meta && state.meta.post_source === 'work24'); }   // 공고 유무가 합성 모의 데이터인지
+function safeUrl(u) {                                                                // 고용24 도메인의 https 주소만 링크로 허용
+  try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(work24|work)\.go\.kr$/.test(x.hostname) ? x.href : ''; } catch (e) { return ''; }
+}
 function monthShort(ym) { const m = /^(\d{4})-(\d{2})$/.exec(ym || ''); return m ? `${parseInt(m[2], 10)}월` : (ym || ''); }
 function pct(x) { return `${Math.round(x * 100)}%`; }
 
@@ -37,13 +41,27 @@ function renderChrome() {
   const chip = $('#chip-month');
   if (m.base_month) { chip.textContent = `기준월 ${m.base_month}`; chip.hidden = false; }
   $('#f-month').textContent = m.base_month ? `${m.base_month} 기준` : '기준월';
+  const per = $('#lim-period');                         // 집계 기간 안내는 데이터 파일(meta)의 월 목록을 따라간다
+  if (per && Array.isArray(m.months) && m.months.length >= 2) {
+    const n = m.months.length, f = m.months[0], l = m.months[n - 1];
+    const ymk = (s) => { const x = /^(\d{4})-(\d{2})$/.exec(s || ''); return x ? { y: x[1], m: parseInt(x[2], 10) } : null; };
+    const a = ymk(f), b = ymk(l);
+    const span = (a && b) ? (a.y === b.y ? `${a.y}년 ${a.m}~${b.m}월` : `${a.y}년 ${a.m}월~${b.y}년 ${b.m}월`) : `${f}~${l}`;
+    per.textContent = `확보한 월별 자료(${span}, ${n}개월) 가운데 최근 ${m.window_months || 3}개월 신규취득 이력으로 신호를 계산하고, 월별 그래프에는 ${n}개월을 모두 보여 줍니다.`;
+  }
   const list = $('#banner-list');
   list.textContent = '';
   const items = [];
   if (m.source === 'synthetic') items.push('이 화면은 합성 시연 데이터입니다. 표시된 사업장은 실제 사업장이 아닙니다.');
   if (m.name_mode === 'corp') items.push('법인 사업장은 공개된 상호로, 개인 사업장은 일부 가림 처리하여 표시합니다.');
   else if (m.mask_names) items.push('사업장명은 일부 가림 처리되어 표시됩니다.');
-  items.push('고용24 공고 유무는 합성 모의 데이터이며, 실제 해당 사업장의 공고 여부와 무관합니다.');
+  if (isMock()) items.push('고용24 공고 유무는 합성 모의 데이터이며, 실제 해당 사업장의 공고 여부와 무관합니다.');
+  else items.push(`고용24 공고 유무는 ${m.post_asof || '수집 시점'} 수집한 고용24 채용정보(OpenAPI) 기준이며, 이후 변동이나 다른 경로로 올라온 공고는 반영되지 않을 수 있습니다.`);
+  const ft = $('#f-post'), pt = $('#post-tag');
+  if (!isMock()) {
+    if (ft) ft.textContent = `고용24 공고 유무는 한국고용정보원 고용24 OpenAPI 「채용정보」(${m.post_asof || '수집 시점'} 수집)와 상호·지역으로 맞춰 본 결과입니다.`;
+    if (pt) { pt.textContent = '고용24 OpenAPI 수집본'; pt.className = 'tag real'; }
+  }
   items.forEach(t => list.appendChild(el('li', null, t)));
   $('#banner').hidden = false;
   if (m.contact_email) {
@@ -90,6 +108,28 @@ async function onSgg() {
   } catch (e) { ind.disabled = true; }
 }
 
+/* 바로 해 보기: 사업장이 많은 지역 3곳을 한 번에 조회 (처음 보는 사람이 두 번 고르지 않아도 결과를 볼 수 있게) */
+function shortSido(s) { return String(s || '').replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, ''); }
+function fillQuick() {
+  const all = [];
+  state.regions.forEach(g => g.items.forEach(i => all.push({ sido: g.sido, id: i.id, name: i.name, n: i.n })));
+  all.sort((x, y) => y.n - x.n);
+  const box = $('#quick-list');
+  box.textContent = '';
+  all.slice(0, 3).forEach(r => {
+    const b = el('button', 'chip-btn', `${shortSido(r.sido)} ${r.name}`);
+    b.type = 'button';
+    b.addEventListener('click', async () => {
+      $('#sido').value = r.sido; onSido();
+      $('#sgg').value = String(r.id);
+      await onSgg();
+      runSearch(false);
+    });
+    box.appendChild(b);
+  });
+  $('#quick').hidden = all.length === 0;
+}
+
 /* ---------- 검색·목록 ---------- */
 function currentQuery() {
   return {
@@ -107,8 +147,9 @@ function qs(q, offset) {
   return p.toString();
 }
 function postPill(state_) {
-  if (state_ === 'none') return el('span', 'pill none', '고용24 공고 없음 (모의)');
-  if (state_ === 'has') return el('span', 'pill has', '고용24 공고 있음 (모의)');
+  const sfx = isMock() ? ' (모의)' : '';
+  if (state_ === 'none') return el('span', 'pill none', '고용24 공고 없음' + sfx);
+  if (state_ === 'has') return el('span', 'pill has', '고용24 공고 있음' + sfx);
   return null;
 }
 function cardEl(it) {
@@ -208,23 +249,36 @@ function renderPost(d) {
   const box = $('#d-post');
   box.textContent = '';
   const pd = d.post_detail || {};
+  const mock = isMock();
+  const asof = pd.asof || (state.meta && state.meta.post_asof) || '';
   if (pd.state === 'none') {
-    box.appendChild(el('p', null, '고용24 공고에서 확인되지 않았습니다. 공고 밖에서 직접 문의해 볼 수 있는 사업장입니다.'));
+    box.appendChild(el('p', null, mock
+      ? '고용24 공고에서 확인되지 않았습니다. 공고 밖에서 직접 문의해 볼 수 있는 사업장입니다.'
+      : `${asof ? asof + ' 수집 기준 ' : ''}고용24 채용정보에서 같은 상호·지역의 공고가 확인되지 않았습니다. 공고 밖에서 직접 문의해 볼 수 있는 사업장입니다.`));
   } else if (pd.state === 'has' && pd.item) {
     const it = pd.item;
     const c = el('div', 'postcard');
     const dl = el('dl');
-    // 1차 데이터 활용 명세 연번 6(합성 채용공고) 항목 그대로: 구인인증번호, 회사명, 채용제목, 근무지역, 등록일자, 마감일자
+    // 1차 데이터 활용 명세 연번 3·6 항목: 구인인증번호, 회사명, 채용제목, 근무지역, 등록일자, 마감일자
     [['회사명', d.name], ['채용제목', it.title], ['근무지역', it.region], ['등록일자', it.reg_date],
      ['마감일자', it.close_date], ['구인인증번호', it.wanted_no]].forEach(([k, v]) => {
       dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v));
     });
     c.appendChild(dl);
+    const link = !mock && safeUrl(it.url);
+    if (link) {
+      const a = el('a', 'btn ghost', '이 공고를 고용24에서 보기 ↗');
+      a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      c.appendChild(a);
+    }
+    if (!mock && it.n_posts > 1) c.appendChild(el('p', 'muted small', `이 사업장의 공고 ${it.n_posts}건 중 가장 최근 등록 1건을 보여 줍니다.`));
     box.appendChild(c);
   } else {
     box.appendChild(el('p', null, '사업장 동일성이 불확실해 공고 유무를 표시하지 않습니다.'));
   }
-  box.appendChild(el('p', 'muted small', '※ 시연 버전의 공고 정보는 고용24 채용정보 구조를 참고한 합성 모의 데이터이며, 실제 해당 사업장의 공고가 아닙니다.'));
+  box.appendChild(el('p', 'muted small', mock
+    ? '※ 시연 버전의 공고 정보는 고용24 채용정보 구조를 참고한 합성 모의 데이터이며, 실제 해당 사업장의 공고가 아닙니다.'
+    : '※ 상호·지역(사업자번호 앞 6자리가 있으면 함께)이 같은 공고만 같은 사업장으로 보며, 불확실하면 표시하지 않습니다. 수집 이후 등록·마감된 공고는 반영되지 않을 수 있으니 고용24에서 확인해 주세요.'));
 }
 
 function resetAi() {
@@ -399,7 +453,7 @@ async function init() {
     $('#hint').textContent = '서비스를 불러오지 못했습니다: ' + e.message;
     return;
   }
-  renderChrome(); fillSido();
+  renderChrome(); fillSido(); fillQuick();
   window.addEventListener('hashchange', route);
   route();
 }

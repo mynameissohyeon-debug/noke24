@@ -90,6 +90,8 @@ def get_meta():
         "zero_hit": json.loads(m.get("zero_hit", "null")),     # 신규취득 0·상실 있음 유형의 등급별 과거 검증(없을 수 있음)
         "window_months": int(m.get("window_months", "3")),
         "model": m.get("model", ""),
+        "post_source": m.get("post_source", "mock"),          # 'work24' = 고용24 채용정보(OpenAPI) 수집본, 'mock' = 합성 모의 공고(명세 연번 6)
+        "post_asof": m.get("post_asof", ""),
     }
     _meta_cache.update(t=time.time(), v=out)
     return out
@@ -196,7 +198,7 @@ def detail(r):
             item = json.loads(r["post_json"])
         except ValueError:
             item = None
-    d["post_detail"] = {"state": r["post_state"], "synthetic": True, "item": item}
+    d["post_detail"] = {"state": r["post_state"], "synthetic": meta["post_source"] != "work24", "asof": meta["post_asof"], "item": item}
     return d
 
 
