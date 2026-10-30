@@ -26,6 +26,13 @@ from . import textgen
 from .ennoia import EnnoiaClient, EnnoiaError
 
 log = logging.getLogger("noke24")
+# Render 로그에서 AI 호출 소요시간이 보이도록 INFO 이상을 표준 출력으로 내보냄(프롬프트·접속자 정보는 기록하지 않음)
+if not log.handlers:
+    _lh = logging.StreamHandler()
+    _lh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    log.addHandler(_lh)
+log.setLevel(logging.INFO)
+log.propagate = False
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DB_PATH = os.environ.get("DB_PATH", str(BASE_DIR / "data" / "noke24.sqlite"))
@@ -109,6 +116,9 @@ async def security_headers(request: Request, call_next):
         "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/static/"):
+        # 화면 파일은 매번 갱신 여부를 확인(바뀌지 않았으면 304로 가볍게 응답) → 배포 직후 옛 파일이 남지 않음
+        resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 
@@ -273,17 +283,23 @@ def _generate(kind, key, prompt, fallback, request):
     if not ennoia.enabled:
         return fallback, "template"
     if not ai_limiter.allow(client_ip(request)):
+        log.info("ai %s limited: ip", kind)
         return fallback, "limited"
     if not daily_ok():
+        log.info("ai %s limited: daily cap %s", kind, AI_DAILY_CAP)
         return fallback, "limited"
+    t0 = time.perf_counter()
     try:
-        txt = textgen.clean_output(ennoia.complete(prompt))
+        raw = ennoia.complete(prompt)
     except EnnoiaError as e:
-        log.warning("ennoia %s failed: %s", kind, e)
+        log.warning("ai %s failed: %s (%.1fs)", kind, e, time.perf_counter() - t0)
         return fallback, "template"
+    dt = time.perf_counter() - t0
+    txt = textgen.clean_output(raw)
     if txt is None:
-        log.warning("ennoia %s output rejected by guard", kind)
+        log.warning("ai %s output rejected by guard (%.1fs)", kind, dt)
         return fallback, "template"
+    log.info("ai %s ok %.1fs chars=%d", kind, dt, len(txt))
     return txt, "ai"
 
 
