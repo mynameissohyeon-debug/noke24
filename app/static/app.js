@@ -286,6 +286,7 @@ function resetAi() {
   $('#d-explain-text').textContent = ''; $('#d-draft-text').value = ''; $('#d-draft-text').style.height = ''; $('#copy-msg').textContent = '';
   $('#job').value = ''; $('#intro').value = '';
   const c0 = document.querySelector('input[name="career"][value=""]'); if (c0) c0.checked = true;
+  $('#d-explain').removeAttribute('aria-busy');
   $('#btn-explain').disabled = false; $('#btn-explain').textContent = 'AI 설명 보기';
   $('#btn-draft').disabled = false; $('#btn-draft').textContent = '초안 만들기';
 }
@@ -382,20 +383,43 @@ function route() {
 }
 
 /* ---------- AI 설명·지원 문구 ---------- */
+/* 기다리는 동안 경과 초를 1초마다 갱신. 반환값은 중지 함수. */
+function waitTicker(onTick) {
+  const t0 = Date.now();
+  onTick(0);
+  const id = setInterval(() => onTick(Math.floor((Date.now() - t0) / 1000)), 1000);
+  return () => clearInterval(id);
+}
 async function doExplain() {
   const btn = $('#btn-explain');
-  btn.disabled = true; btn.textContent = '설명을 만드는 중…';
-  const box = $('#d-explain'); box.hidden = false;
-  $('#d-explain-text').textContent = '잠시만 기다려 주세요…'; $('#d-explain-src').textContent = '';
+  const bid = state.bizId;
+  const box = $('#d-explain'); box.hidden = false; box.setAttribute('aria-busy', 'true');
+  $('#d-explain-src').textContent = '';
+  btn.disabled = true;
+  const stop = waitTicker(sec => {
+    if (state.bizId !== bid) { stop(); return; }   // 다른 사업장으로 옮겼으면 갱신하지 않음
+    btn.textContent = `설명을 만드는 중… ${sec}초`;
+    $('#d-explain-text').textContent = sec < 20
+      ? `AI가 근거를 정리하고 있습니다. 보통 5~15초 걸립니다. (${sec}초 경과)`
+      : `응답이 조금 늦어지고 있습니다. 25초가 지나면 기본 문장으로 안내합니다. (${sec}초 경과)`;
+  });
   try {
-    const r = await api(`/api/biz/${state.bizId}/explain`, { method: 'POST', body: '{}' });
+    const r = await api(`/api/biz/${bid}/explain`, { method: 'POST', body: '{}' });
+    stop();
+    if (state.bizId !== bid) return;
+    box.hidden = false;
     $('#d-explain-text').textContent = r.text;
     $('#d-explain-src').textContent = srcLabel(r.source);
     btn.textContent = '다시 보기';
   } catch (e) {
+    stop();
+    if (state.bizId !== bid) return;
     $('#d-explain-text').textContent = e.message;
     btn.textContent = 'AI 설명 보기';
-  } finally { btn.disabled = false; }
+  } finally {
+    stop();
+    if (state.bizId === bid) { btn.disabled = false; box.removeAttribute('aria-busy'); }
+  }
 }
 function fitDraft() {
   // 초안 글상자를 내용 길이에 맞춰 늘려 휴대폰에서도 전체가 한눈에 보이게 함
@@ -405,11 +429,18 @@ function fitDraft() {
 }
 async function doDraft() {
   const btn = $('#btn-draft');
-  btn.disabled = true; btn.textContent = '초안을 만드는 중…';
+  const bid = state.bizId;
+  btn.disabled = true;
+  const stop = waitTicker(sec => {
+    if (state.bizId !== bid) { stop(); return; }
+    btn.textContent = sec < 20 ? `초안을 만드는 중… ${sec}초 (보통 5~15초)` : `초안을 만드는 중… ${sec}초 (25초가 지나면 기본 문장)`;
+  });
   try {
-    const r = await api(`/api/biz/${state.bizId}/draft`, {
+    const r = await api(`/api/biz/${bid}/draft`, {
       method: 'POST', body: JSON.stringify({ job: $('#job').value, intro: $('#intro').value, career: careerValue(), want_ind: wantInd() }),
     });
+    stop();
+    if (state.bizId !== bid) return;
     $('#d-draft').hidden = false;
     $('#d-draft-text').value = r.text;
     fitDraft();
@@ -417,11 +448,16 @@ async function doDraft() {
     $('#copy-msg').textContent = '';
     btn.textContent = '다시 만들기';
   } catch (e) {
+    stop();
+    if (state.bizId !== bid) return;
     $('#d-draft').hidden = false;
     $('#d-draft-text').value = '';
     $('#d-draft-src').textContent = e.message;
     btn.textContent = '초안 만들기';
-  } finally { btn.disabled = false; }
+  } finally {
+    stop();
+    if (state.bizId === bid) btn.disabled = false;
+  }
 }
 async function doCopy() {
   const ta = $('#d-draft-text'), msg = $('#copy-msg');
