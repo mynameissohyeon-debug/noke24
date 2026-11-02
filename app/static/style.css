@@ -1,146 +1,545 @@
-:root{
-  --primary:#27348b; --primary-ink:#ffffff; --primary-soft:#e8ebfa; --accent:#f2a33a; --accent-soft:#fff3df; --accent-ink:#7a4a00;
-  --bg:#f5f6fb; --card:#ffffff; --ink:#1c2033; --muted:#5d647d; --line:#e1e4f0; --ok:#1c7a52; --focus:#1a73e8;
-  --radius:14px; --shadow:0 1px 2px rgba(28,32,51,.06),0 4px 14px rgba(28,32,51,.05);
+/* ==========================================================================
+   노크24 style.css  (v6 · 수정하기 쉬운 구조판 / 설명 주석 포함)
+
+   [읽는 법]
+   · 선택자{속성:값} 형태입니다. 예) .card{padding:20px} → '.card' 요소의 안쪽 여백을 20px로
+   · 슬래시-별표로 둘러싼 글(지금 읽는 부분)은 주석이라 화면에 영향이 없습니다.
+   · #27348b 같은 것은 색 코드, px는 화면 점 단위(숫자가 클수록 큼)입니다.
+
+   [목차]  Ctrl+F 로 "번호. 제목" (예: "7. 첫 화면") 을 검색하면 해당 구역으로 이동합니다.
+     0 글꼴            1 색·모양 변수      2 기본 설정        3 접근성 보조      4 기본 글자·본문 폭
+     5 상단 머리글·안내 띠                 6 제목·카드 공통    7 첫 화면 소개(.hero)
+     8 조건 선택 패널(.search, .sbar, 등급 안내)              9 버튼
+     10 결과 목록(.cards, .item)            11 배지·알약·태그   12 사업장 상세
+     13 공고 유무 카드    14 AI 설명·초안    15 하단(.foot)
+     16 태블릿 폭(≤860px) 17 모바일 폭(≤680px)                 18 나중에 덧붙인 규칙(순서 유지)
+
+   [자주 바꾸는 곳]
+   · 색 전체          → 아래 1번 :root 의 변수 (한 번 고치면 화면 전체에 적용)
+   · 글꼴             → 아래 0번 @font-face 와 4번 body 의 font-family
+   · 첫 화면 소개 영역 → 7번 .hero 와 일러스트(.hero-art, .ha-*)
+   · 검색 바          → 8번 .sbar
+   · 결과 카드        → 10번 .item
+   · 모바일           → 맨 아래 17번 @media (max-width:680px)
+   · 간격·모서리    → 1번 :root 의 --radius 등 변수, 카드 사이 간격은 10번 .cards{gap}
+   · 등급 색        → 1번 :root 의 --g-hi / --g-mid / --g-lo (배지·막대·카드 윗선이 함께 바뀜)
+
+   [주의]
+   · 클래스·아이디 이름은 app.js·index.html 이 그대로 쓰므로 바꾸지 마세요.
+   · 외부 주소(http...)의 글꼴·이미지는 넣지 마세요(보안 설정상 막힘). 글꼴 파일은 /static/fonts/ 에 직접 둡니다.
+   · 글자색과 배경색의 밝기 차이를 너무 줄이면 읽기 어려워집니다.
+   ========================================================================== */
+
+
+/* ==========================================================================
+   0. 글꼴 — Pretendard(오픈소스, SIL OFL) 부분 추출본을 서버에 직접 둠(외부 접속 없음)
+      파일이 없으면 기기 기본 한글 글꼴로 자동 대체되어 화면은 그대로 동작합니다.
+   ========================================================================== */
+@font-face{
+  font-family:"Pretendard Subset";
+  src:url("/static/fonts/PretendardSubset.woff2") format("woff2");
+  font-weight:400 800;       /* 보통(400)~아주 굵게(800) 사이 모든 굵기를 한 파일로 */
+  font-style:normal;
+  font-display:swap;         /* 글꼴이 오기 전에는 기본 글꼴로 먼저 보여 줌 */
 }
+
+
+/* ==========================================================================
+   1. 색·모양 변수  — 여기만 고치면 사이트 전체 색이 바뀝니다
+   ========================================================================== */
+:root{
+  /* 주 색(남색) */
+  --primary:#27348b;
+  --primary-ink:#ffffff;
+  --primary-soft:#e8ebfa;
+
+  /* 보조 색(주황 = '불 켜진 창'): 안내 띠, 일러스트의 불빛, 번호 */
+  --accent:#f2a33a;
+  --accent-soft:#fff3df;
+  --accent-ink:#7a4a00;
+  --accent-line:#f0d9ae;
+
+  /* 바탕·글자·선 */
+  --bg:#f4f5fb;
+  --card:#ffffff;
+  --ink:#141a33;
+  --muted:#464e66;
+  --line:#e4e7f3;
+
+  /* 신호 등급 색: 상 = 진한 남색, 중 = 중간 청색, 하 = 회색 (배지·막대·카드 윗선이 모두 이 색을 따름) */
+  --g-hi:#27348b;
+  --g-mid:#5767d4;
+  --g-lo:#7b839b;
+
+  --ok:#1c7a52;
+  --focus:#1a73e8;
+  --radius:22px;                                   /* 카드 모서리 둥글기 */
+  --shadow-sm:0 1px 2px rgba(20,26,70,.05),0 2px 10px rgba(20,26,70,.04);
+  --shadow-md:0 10px 28px rgba(20,26,70,.12),0 2px 6px rgba(20,26,70,.06);
+
+  /* 신호 막대 아이콘(배지 앞의 ▂▄▆). 상=3칸, 중=2칸, 하=1칸이 채워짐 */
+  --meter-hi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Crect x='1' y='8' width='3' height='5' rx='1' fill='white'/%3E%3Crect x='5.5' y='4.5' width='3' height='8.5' rx='1' fill='white'/%3E%3Crect x='10' y='1' width='3' height='12' rx='1' fill='white'/%3E%3C/svg%3E");
+  --meter-mid:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Crect x='1' y='8' width='3' height='5' rx='1' fill='%2327348b'/%3E%3Crect x='5.5' y='4.5' width='3' height='8.5' rx='1' fill='%2327348b'/%3E%3Crect x='10' y='1' width='3' height='12' rx='1' fill='%2327348b' fill-opacity='.25'/%3E%3C/svg%3E");
+  --meter-lo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Crect x='1' y='8' width='3' height='5' rx='1' fill='%23555c74'/%3E%3Crect x='5.5' y='4.5' width='3' height='8.5' rx='1' fill='%23555c74' fill-opacity='.25'/%3E%3Crect x='10' y='1' width='3' height='12' rx='1' fill='%23555c74' fill-opacity='.25'/%3E%3C/svg%3E");
+}
+
+
+/* ==========================================================================
+   2. 기본 설정
+   ========================================================================== */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;font-size:16px;line-height:1.6;word-break:keep-all}
-.wrap{max-width:880px;margin:0 auto;padding:0 16px}
-.skip{position:absolute;left:-999px;top:0;background:#000;color:#fff;padding:8px 12px;z-index:10}
+
+
+/* ==========================================================================
+   3. 접근성 보조
+   ========================================================================== */
+.skip{position:absolute;left:-999px;top:0;background:#000;color:#fff;padding:8px 12px;z-index:50}
 .skip:focus{left:8px;top:8px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+[tabindex="-1"]:focus{outline:none}                /* 화면 이동 때 제목·본문에 자동으로 잡히는 포커스는 테두리를 숨김(Tab 이동 표시는 그대로) */
 
-.top{background:var(--primary);color:var(--primary-ink)}
-.top-in{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;padding-bottom:12px}
-.brand{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
-.logo{width:36px;height:36px;flex:none}
-.logo-bg{fill:#ffffff22}.logo-door{fill:none;stroke:#fff;stroke-width:2}.logo-knob{fill:var(--accent)}
+
+/* ==========================================================================
+   4. 기본 글자·본문 폭
+   ========================================================================== */
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:"Pretendard Subset","Pretendard Variable","Pretendard","Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  font-size:17px;
+  font-weight:450;
+  line-height:1.6;
+  word-break:keep-all;
+  letter-spacing:-.01em;
+  -webkit-font-smoothing:antialiased
+}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}   /* 본문 폭 최대 1080px, 가운데 정렬 */
+main{outline:none;padding-bottom:44px}
+
+
+/* ==========================================================================
+   5. 상단: 머리글(스크롤해도 따라오는 흰색 막대) + 안내 띠(주황)
+   ========================================================================== */
+.top{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.86);-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid rgba(30,40,100,.08);color:var(--ink)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.top{background:#fff}}
+.top-in{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;padding-bottom:10px}
+.brand{display:flex;align-items:center;gap:11px;color:inherit;text-decoration:none}
+.logo{width:40px;height:40px;flex:none}
+.logo-bg{fill:var(--primary)}.logo-door{fill:none;stroke:#fff;stroke-width:2}.logo-knob{fill:var(--accent)}
 .brand-text{display:flex;flex-direction:column;line-height:1.25}
-.brand-text strong{font-size:20px;letter-spacing:-.02em}
-.brand-text span{font-size:12.5px;opacity:.9;text-wrap:balance}
-.chip{background:#ffffff26;border:1px solid #ffffff55;border-radius:999px;padding:3px 12px;font-size:13px;white-space:nowrap}
+.brand-text strong{font-size:21px;font-weight:800;letter-spacing:-.03em;color:var(--primary)}
+.brand-text span{font-size:14px;color:var(--muted);text-wrap:balance}
+.chip{background:var(--primary-soft);color:var(--primary);border:1px solid #c9d0f0;border-radius:999px;padding:4px 13px;font-size:14px;font-weight:600;white-space:nowrap}
 
-.banner{background:var(--accent-soft);border-bottom:1px solid #f0d9ae;color:var(--accent-ink);font-size:13.5px}
-.banner ul{margin:0;padding:8px 0 8px 18px}
-.banner li{margin:2px 0}
+/* 안내 띠: 연한 주황 상자('모의 데이터' 고지) */
+.banner{padding-top:16px;color:var(--accent-ink);font-size:14px}
+.banner ul{list-style:none;margin:0;padding:11px 18px;background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:14px}
+.banner li{position:relative;margin:0;padding-left:24px;line-height:1.7}
+.banner li+li{margin-top:3px}
+.banner li::before{content:"";position:absolute;left:0;top:.3em;width:15px;height:15px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Ccircle cx='10' cy='10' r='7.5' stroke='%23a86400' stroke-width='1.6'/%3E%3Cpath d='M10 9v5' stroke='%23a86400' stroke-width='1.6'/%3E%3Ccircle cx='10' cy='6.2' r='1' fill='%23a86400'/%3E%3C/svg%3E") center/contain no-repeat}
 
-main{padding-top:18px;padding-bottom:28px;outline:none}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:14px}
-h1{font-size:22px;line-height:1.35;margin:0 0 6px;letter-spacing:-.02em}
-h2{font-size:18px;margin:0 0 10px;letter-spacing:-.01em}
-h3{font-size:14.5px;margin:16px 0 6px;color:var(--muted);font-weight:600}
+
+/* ==========================================================================
+   6. 제목·카드 공통
+   ========================================================================== */
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow-sm);padding:28px;margin-bottom:16px}
+h1{font-size:30px;line-height:1.3;margin:0 0 6px;font-weight:800;letter-spacing:-.035em}
+h2{font-size:22px;font-weight:800;margin:0 0 12px;letter-spacing:-.025em}
+h3{font-size:16px;margin:18px 0 6px;color:var(--muted);font-weight:650}
+.card h2::before{content:"";display:inline-block;width:5px;height:19px;border-radius:3px;background:var(--primary);margin-right:10px;vertical-align:-3px}  /* 카드 제목 앞의 남색 막대 */
 .lead{margin:0 0 16px;color:var(--muted)}
-.muted{color:var(--muted)} .small{font-size:13px}
+.muted{color:var(--muted)} .small{font-size:14px}
 
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.grid2{display:grid;grid-template-columns:1fr 1.4fr;gap:12px;margin:10px 0 4px}
-.field{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600}
+
+/* ==========================================================================
+   7. 첫 화면 소개 영역(.hero) — 화면 가로 전체 · 남색 그라데이션 + 일러스트 + 이용 방법
+      아래의 흰색 검색 패널(.search)이 이 영역 위에 겹쳐 떠 있음
+   ========================================================================== */
+.hero{
+  position:relative;margin-top:16px;color:#fff;padding:48px 0 124px;border-radius:0 0 40px 40px;
+  background:
+    radial-gradient(560px 380px at 80% 42%,rgba(242,163,58,.20),transparent 70%),
+    radial-gradient(760px 420px at 6% 0%,rgba(130,150,255,.25),transparent 65%),
+    linear-gradient(135deg,#19226a 0%,#27348b 55%,#3546b0 100%)
+}
+.hero-in{display:grid;grid-template-columns:minmax(0,1fr) clamp(260px,34%,400px);gap:36px;align-items:end}
+.eyebrow{display:none}                                       /* 휴대폰에서만 보이는 한 줄 소개(머리글 설명이 숨겨지므로) */
+.hero h1{font-size:clamp(32px,4.4vw,48px);line-height:1.15;font-weight:800;letter-spacing:-.045em;margin:0 0 18px;color:#fff;text-wrap:balance}
+.hero .lead{font-size:18px;line-height:1.7;color:rgba(255,255,255,.92);max-width:33em;margin:0 0 30px}
+.hero .lead b{color:#ffd28a;font-weight:700}
+
+/* 이용 방법: 유리 느낌의 3단계 카드 */
+.how-title{margin:0 0 12px;font-size:14px;font-weight:700;color:#ffd28a}
+.how{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0}
+.how li{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:16px 18px;border-radius:20px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:16px;font-weight:600;line-height:1.4;color:#fff}
+.how b{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#1b2566;font-size:15px;font-weight:800}
+
+/* 일러스트: 불이 켜진 건물 + 노크 + 열리는 문. 장식용이라 스크린리더는 건너뜀 */
+.hero-art{display:block;width:100%;height:auto;overflow:visible;margin-bottom:6px}
+.ha-bld rect{fill:rgba(255,255,255,.07);stroke:rgba(255,255,255,.3);stroke-width:1.5}
+.ha-win rect{fill:rgba(255,255,255,.14)}
+.ha-lit rect{fill:var(--accent)}
+.ha-frame{fill:#1c2570;stroke:rgba(255,255,255,.55);stroke-width:1.5}
+.ha-light{fill:#ffc96b}
+.ha-leaf{fill:#1c2570}
+.ha-knob{fill:#ffe3b0}
+.ha-ground{stroke:rgba(255,255,255,.35);stroke-width:1.5;fill:none}
+.ha-knock path{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round}
+/* 움직임: 처음 한 번만 — 똑똑(노크) → 문에서 불빛 → 창이 하나씩 켜짐 */
+@keyframes ha-knock{0%{opacity:0}30%{opacity:1}100%{opacity:.55}}
+@keyframes ha-on{from{opacity:0}to{opacity:1}}
+.ha-knock path{animation:ha-knock .9s ease-out 2 both}
+.ha-knock path:nth-child(2){animation-delay:.12s}
+.ha-knock path:nth-child(3){animation-delay:.24s}
+.ha-light,.ha-spill,.ha-leaf,.ha-knob{animation:ha-on .7s ease-out 1.9s both}
+.ha-lit rect{animation:ha-on .5s ease-out both}
+.ha-lit .l1{animation-delay:2.3s}.ha-lit .l2{animation-delay:2.45s}.ha-lit .l3{animation-delay:2.6s}.ha-lit .l4{animation-delay:2.75s}.ha-lit .l5{animation-delay:2.9s}
+.ha-lit .l6{animation-delay:3.05s}.ha-lit .l7{animation-delay:3.2s}.ha-lit .l8{animation-delay:3.35s}.ha-lit .l9{animation-delay:3.5s}.ha-lit .l10{animation-delay:3.65s}
+
+
+/* ==========================================================================
+   8. 조건 선택 패널(.search): 바로 해 보기 → 검색 바 → 등급 필터 → 등급 안내
+   ========================================================================== */
+.card.search{position:relative;z-index:2;margin:-80px 0 36px;padding:28px;border-radius:30px;border:1px solid rgba(255,255,255,.7);box-shadow:0 34px 70px -22px rgba(20,28,100,.38),0 6px 18px rgba(20,28,100,.08)}
+.quick{margin:0 0 18px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+#quick-list{display:inline-flex;flex-wrap:wrap;gap:6px}
+
+/* 검색 바: 시·도 | 시·군·구 | 업종 | [사업장 찾기] 를 하나의 둥근 바로 묶음 */
+.sbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch;padding:8px;background:#fff;border:1px solid #d6dbee;border-radius:24px;box-shadow:0 1px 2px rgba(20,26,70,.05),0 8px 22px rgba(20,26,70,.07);transition:border-color .15s}
+.sbar:focus-within{border-color:#aab3e6}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+.grid2{display:grid;grid-template-columns:1fr 1.4fr;gap:14px;margin:10px 0 4px}
+.field{display:flex;flex-direction:column;gap:6px;font-size:16px;font-weight:600}
 .field small{font-weight:400;color:var(--muted)}
-select,input[type=text],textarea{font:inherit;font-weight:400;color:var(--ink);background:#fff;border:1px solid #b9bfd6;border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
-select:disabled{background:#f0f1f6;color:#8a90a6}
+.sbar .field{position:relative;gap:2px;padding:12px 22px;border-radius:17px;cursor:pointer;transition:background .15s}
+.sbar .field+.field::before{content:"";position:absolute;left:0;top:24%;bottom:24%;width:1px;background:#e0e3f0;transition:opacity .15s}
+.sbar .field:hover{background:#f4f5fc}
+.sbar .field:focus-within{background:#eceffc;box-shadow:inset 0 0 0 2px var(--primary)}
+.sbar .field:hover::before,.sbar .field:focus-within::before,.sbar .field:hover+.field::before,.sbar .field:focus-within+.field::before{opacity:0}
+.sbar .field>span{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:650;color:var(--muted)}
+.sbar .field>span::before{content:"";width:16px;height:16px;flex:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2327348b' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0C18.5 15.4 12 21 12 21z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E%3C/svg%3E")}   /* 지역 라벨 앞 핀 아이콘 */
+.sbar .grid3 .field:nth-child(3)>span::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2327348b' stroke-width='2' stroke-linejoin='round'%3E%3Crect x='3.5' y='8' width='17' height='11.5' rx='2'/%3E%3Cpath d='M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8M3.5 13.5h17'/%3E%3C/svg%3E")}  /* 업종 라벨 앞 가방 아이콘 */
+
+select,input[type=text],textarea{font:inherit;font-weight:400;color:var(--ink);background:#fff;border:1px solid #b9bfd6;border-radius:12px;padding:11px 14px;min-height:48px;width:100%;transition:border-color .15s,box-shadow .15s}
+select:hover,input[type=text]:hover,textarea:hover{border-color:#8f98c9}
+input[type=text]:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(39,52,139,.14)}
+select{-webkit-appearance:none;appearance:none;padding-right:42px;cursor:pointer;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6' stroke='%2327348b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center/16px 16px}  /* 선택 상자의 ▼ 화살표를 브라우저와 상관없이 같은 모양으로 */
+select:disabled{cursor:not-allowed;color:#6b7289;border-color:#d5d9e6;background:#f0f1f6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6' stroke='%239aa1b5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center/16px 16px}
+.sbar select{border:0;background-color:transparent;background-position:right 0 center;min-height:34px;padding:2px 26px 2px 0;font-size:18px;font-weight:650;border-radius:0;box-shadow:none}
+.sbar select:focus,.sbar select:focus-visible{outline:none}
+.sbar select:disabled{background-color:transparent;color:#7b8299;border:0}
 textarea{resize:vertical;min-height:84px}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:14px}
-.row.end{justify-content:flex-end}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-top:16px}
+.grade-row{margin-top:22px;justify-content:space-between}
+
+/* 신호 등급 안내: ① 등급이란? → ② 상·중·하 기준(3열) → ③ 유의 문구 */
+.grade-help{margin:24px 0 0;padding:24px 28px;background:#f5f6fc;border-radius:22px;font-size:15px;line-height:1.65;color:var(--ink)}
+.grade-help p{margin:0}
+.grade-help summary{display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;list-style:none;border-radius:12px}
+.grade-help summary::-webkit-details-marker{display:none}
+.grade-help summary:focus-visible{outline:3px solid var(--primary);outline-offset:6px}
+.gh-toggle{flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:#fff;border:1px solid #d6dbf0;color:var(--primary);font-size:14px;font-weight:700;transition:background .15s,border-color .15s}
+.gh-toggle::after{content:"";width:7px;height:7px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s}
+.grade-help[open] .gh-toggle::after{margin-top:3px;transform:rotate(-135deg)}
+.grade-help summary:hover .gh-toggle{background:var(--primary-soft);border-color:#b4bcec}
+.gh-toggle .t-open{display:none}
+.grade-help[open] .gh-toggle .t-closed{display:none}
+.grade-help[open] .gh-toggle .t-open{display:inline}
+.gh-lead{font-size:16px}
+.grade-help .gh-label{margin:16px 0 14px;font-weight:700;font-size:15px}
+.gh-scale{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0 0 16px;padding:0}
+.gh-scale li{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"g cut" "use use" "hit hit";align-items:center;align-content:start;gap:10px 12px;padding:2px 24px;border-left:1px solid #dadef0}
+.gh-scale li:first-child{padding-left:0;border-left:0}
+.gh-scale li:last-child{padding-right:0}
+.gh-scale li:nth-child(1){--c:var(--g-hi)}
+.gh-scale li:nth-child(2){--c:var(--g-mid)}
+.gh-scale li:nth-child(3){--c:var(--g-lo)}
+.gh-g{grid-area:g}
+.gh-cut{grid-area:cut;font-weight:800;font-size:17px;letter-spacing:-.02em}
+.gh-use{grid-area:use;color:var(--ink);font-size:15px;line-height:1.6}
+.gh-g{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:30px;height:30px;padding:0 11px;border-radius:999px;font-size:14px;font-weight:800;border:1px solid transparent}
+.gh-g::before{content:"";width:12px;height:12px;flex:none;background:center/contain no-repeat}
+.gh-g.g-상{background:var(--g-hi);color:#fff}
+.gh-g.g-상::before{background-image:var(--meter-hi)}
+.gh-g.g-중{background:var(--primary-soft);color:var(--primary);border-color:#b4bcec}
+.gh-g.g-중::before{background-image:var(--meter-mid)}
+.gh-g.g-하{background:#eef0f5;color:#555c74;border-color:#d5d9e6}
+.gh-g.g-하::before{background-image:var(--meter-lo)}
+/* 과거 검증 막대(app.js가 데이터 파일의 검증 수치로 채움): 막대 = 같은 등급 사업장 중 다음 달 신규취득이 확인된 비율, 가는 세로선 = 전체 평균 */
+.gh-hit{grid-area:hit;display:grid;gap:8px;margin-top:6px;padding-top:14px;border-top:1px dashed #d2d7ec;font-size:14px;color:var(--muted)}
+.gh-hit b{color:var(--ink);font-size:16px;font-weight:800}
+.gh-bar{position:relative;display:block;height:8px;border-radius:99px;background:#dfe2f1}
+.gh-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--c,var(--primary));transform-origin:left;animation:gh-grow .9s cubic-bezier(.2,.7,.2,1) .25s both}
+.gh-bar u{position:absolute;top:-4px;bottom:-4px;width:2px;border-radius:1px;background:#7d86a3}
+@keyframes gh-grow{from{transform:scaleX(0)}}
+.gh-note{font-size:14px;color:var(--muted)}
+
+/* 신호 등급 선택 (전체/상/중/하 알약 라디오): 선택하면 등급 색으로 채워짐 */
 .seg{border:0;padding:0;margin:0;display:flex;align-items:center;gap:8px}
-.seg legend{float:left;font-size:14px;font-weight:600;margin-right:10px;padding:0}
+.seg legend{float:left;font-size:16px;font-weight:650;margin-right:12px;padding:0}
 .seg label{position:relative}
 .seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
-.seg span{display:inline-block;min-width:48px;text-align:center;padding:8px 14px;border:1px solid #b9bfd6;border-radius:999px;font-size:14px;background:#fff}
-.seg input:checked+span{background:var(--primary);color:#fff;border-color:var(--primary)}
+.seg span{display:inline-block;min-width:52px;text-align:center;padding:8px 16px;border:1px solid #cfd4e8;border-radius:999px;font-size:16px;font-weight:600;background:#fff;transition:background .15s,border-color .15s,color .15s}
+.seg label:hover span{border-color:var(--primary);background:#f3f5ff}
+.seg input:checked+span{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:700}
+.seg input[value="중"]:checked+span{background:var(--g-mid);border-color:var(--g-mid)}
+.seg input[value="하"]:checked+span{background:#5c647c;border-color:#5c647c}
 .seg input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px}
-.check{display:flex;align-items:center;gap:8px;font-size:14.5px}
-.check input{width:20px;height:20px;accent-color:var(--primary)}
-.legend{margin:12px 0 0;font-size:12.5px;color:var(--muted)}
+.seg.career{margin:6px 0 10px;flex-wrap:wrap}
 
-.btn{font:inherit;font-weight:700;border-radius:10px;padding:11px 20px;min-height:46px;cursor:pointer;border:1px solid transparent}
-.btn.primary{background:var(--primary);color:#fff}
-.btn.primary:hover{background:#1f2a72}
+/* 켜고 끄는 스위치 ('고용24 공고가 없는 사업장만 보기') */
+.check{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:600;cursor:pointer}
+.check input{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:46px;height:28px;margin:0;border-radius:999px;background:#c3c8dd;cursor:pointer;transition:background .18s}
+.check input::before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s}
+.check input:checked{background:var(--primary)}
+.check input:checked::before{transform:translateX(18px)}
+.legend{margin:12px 0 0;font-size:14px;color:var(--muted)}
+
+
+/* ==========================================================================
+   9. 버튼
+   ========================================================================== */
+.btn{font:inherit;font-weight:700;border-radius:14px;padding:12px 22px;min-height:48px;cursor:pointer;border:1px solid transparent;transition:background .15s,box-shadow .15s,transform .1s,border-color .15s}
+.btn.primary{background:var(--primary);color:#fff;box-shadow:0 2px 0 rgba(20,28,90,.22)}
+#btn-search{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:66px;padding:0 34px;font-size:18px;border-radius:17px}
+#btn-search::before{content:"";width:20px;height:20px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5' stroke='white' stroke-width='1.8'/%3E%3Cpath d='m15.5 15.5 5 5' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.btn.primary:hover{background:#1f2a72;box-shadow:0 6px 16px rgba(27,37,112,.34)}
+.btn.primary:active{transform:translateY(1px);box-shadow:none}
 .btn.ghost{background:#fff;color:var(--primary);border-color:#aab1d8}
+.btn.ghost:hover{background:var(--primary-soft);border-color:var(--primary)}
 .btn.wide{width:100%}
 .btn[disabled]{opacity:.55;cursor:not-allowed}
-.chip-btn{font:inherit;font-size:13px;border:1px solid #aab1d8;background:#fff;color:var(--primary);border-radius:999px;padding:5px 12px;cursor:pointer}
-.chip-btn:hover{background:var(--primary-soft)}
-.back{font:inherit;background:none;border:0;color:var(--primary);font-weight:700;padding:8px 2px;margin-bottom:6px;cursor:pointer}
+.chip-btn{font:inherit;font-size:14px;font-weight:600;border:1px solid #c3c9e6;background:#fff;color:var(--primary);border-radius:999px;padding:6px 14px;cursor:pointer;transition:background .15s,border-color .15s}
+.chip-btn:hover{background:var(--primary-soft);border-color:var(--primary)}
+.back{font:inherit;display:inline-flex;align-items:center;background:#fff;border:1px solid var(--line);border-radius:999px;color:var(--primary);font-weight:700;padding:9px 18px;margin-bottom:14px;cursor:pointer;box-shadow:var(--shadow-sm)}  /* '← 목록으로' */
+.back:hover{background:var(--primary-soft);border-color:#aab1d8}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.official{margin:14px 0 6px}
 
-.hint{color:var(--muted);text-align:center;padding:26px 8px}
-.result-head{display:flex;align-items:baseline;gap:10px;margin:18px 2px 8px}
-.result-head h2{margin:0}
-.result-head .sub{color:var(--muted);font-size:13px}
-.cards{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.item{display:block;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;color:inherit;text-decoration:none;box-shadow:var(--shadow)}
-.item:hover{border-color:#aab1d8}
-.item-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.item-name{font-weight:700;font-size:17px;overflow-wrap:anywhere}
-.item-sub{color:var(--muted);font-size:13.5px;margin:2px 0 8px}
-.item-ev{font-size:14px}
-.item-ev b{color:var(--primary)}
-.item-badges{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.go{margin-left:auto;color:var(--primary);font-size:13px;font-weight:700}
 
-.badge{display:inline-flex;align-items:center;justify-content:center;min-width:44px;padding:2px 10px;border-radius:999px;font-weight:800;font-size:14px;white-space:nowrap}
-.badge.g-상{background:var(--primary);color:#fff}
+/* ==========================================================================
+   10. 검색 결과 목록 (PC·휴대폰 모두 1열)
+   ========================================================================== */
+.hint{color:var(--muted);text-align:center;padding:30px 14px;margin-top:6px;scroll-margin-top:84px;border:1.5px dashed #c4cae6;border-radius:var(--radius);background:rgba(255,255,255,.6)}
+.hint::before{content:"";display:block;width:30px;height:30px;margin:0 auto 10px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Ccircle cx='12' cy='12' r='7.5' stroke='%2395a8c5' stroke-width='1.8'/%3E%3Cpath d='m17.5 17.5 6 6' stroke='%2395a8c5' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.result-head{display:flex;align-items:baseline;gap:12px;margin:4px 2px 16px;scroll-margin-top:84px}
+.result-head h2{margin:0;font-size:26px;font-weight:800;letter-spacing:-.035em}
+.result-head .sub{color:var(--muted);font-size:14px}
+.gloss{position:relative;margin:-6px 2px 16px;padding-left:24px;color:var(--muted);font-size:14px;line-height:1.55}
+.gloss::before{content:"";position:absolute;left:0;top:3px;width:16px;height:16px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Ccircle cx='8' cy='8' r='6.6' stroke='%23464e66' stroke-width='1.4'/%3E%3Cpath d='M8 7.2v4' stroke='%23464e66' stroke-width='1.5' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='4.9' r='.9' fill='%23464e66'/%3E%3C/svg%3E") center/contain no-repeat}
+.gloss b{color:var(--ink)}
+.cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr;gap:16px}
+.cards>li{display:flex;animation:rise .45s cubic-bezier(.2,.7,.2,1) both}                /* 결과가 나타날 때 위로 살짝 떠오름 */
+.cards>li:nth-child(2){animation-delay:.04s}.cards>li:nth-child(3){animation-delay:.08s}.cards>li:nth-child(4){animation-delay:.12s}.cards>li:nth-child(5){animation-delay:.16s}.cards>li:nth-child(6){animation-delay:.2s}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+
+/* 사업장 한 칸: 맨 위 가는 선 색 = 신호 등급 색 */
+.item{--g:var(--primary);position:relative;flex:1;display:flex;flex-direction:column;padding:24px 24px 18px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);color:inherit;text-decoration:none;overflow:hidden;transition:border-color .15s,box-shadow .2s,transform .2s}
+.item:has(.badge.g-상){--g:var(--g-hi)}
+.item:has(.badge.g-중){--g:var(--g-mid)}
+.item:has(.badge.g-하){--g:var(--g-lo)}
+.item::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--g)}
+.item:hover{border-color:#c6cdeb;box-shadow:var(--shadow-md);transform:translateY(-2px)}
+.item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.item-name{font-weight:750;font-size:19px;line-height:1.35;letter-spacing:-.025em;overflow-wrap:anywhere}
+.item-sub{color:var(--muted);font-size:15px;margin:3px 0 0}
+/* 근거 수치: 숫자(위)와 이름(아래)으로 나눈 요약 줄 — app.js 가 만듦 */
+/* 1열 카드가 가로로 길어서 수치가 멀리 떨어지지 않게, 왼쪽에 모아 둠 */
+.item-stats{display:grid;grid-template-columns:minmax(0,190px) repeat(3,minmax(0,128px));justify-content:start;column-gap:24px;align-items:end;margin:18px 0 0;padding:16px 0 0;border-top:1px solid #eceef8}
+.item-stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end;min-width:0}
+.item-stats dt{font-size:14px;color:var(--muted);line-height:1.35;margin-top:2px}
+.item-stats dd{margin:0;font-size:21px;font-weight:800;letter-spacing:-.03em;line-height:1.25;color:var(--ink)}
+.item-stats dd small{font-size:14px;font-weight:600;color:var(--muted);margin-left:1px;letter-spacing:0}
+.item-stats div:first-child dd{font-size:28px;color:var(--primary)}
+/* 예전 app.js(한 줄 문장형)와 함께 써도 어색하지 않게 남겨 둠 */
+.item-ev{font-size:16px;margin-top:12px;padding-top:12px;border-top:1px solid #eceef8}
+.item-ev b{color:var(--primary);font-size:21px;font-weight:800;letter-spacing:-.02em}
+.item-badges{margin-top:auto;padding-top:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.go{margin-left:auto;display:inline-flex;align-items:center;padding:6px 15px;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:14px;font-weight:700;transition:background .15s,color .15s}
+.item:hover .go{background:var(--primary);color:#fff}
+#more{display:block;max-width:360px;margin:28px auto 0}
+
+
+/* ==========================================================================
+   11. 배지(상·중·하)·알약(공고 유무)·태그(모의 데이터)
+   ========================================================================== */
+.badge{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;padding:3px 13px;border-radius:999px;font-weight:800;font-size:16px;white-space:nowrap;flex:none}
+.badge::before{content:"";width:14px;height:14px;flex:none;background:center/contain no-repeat}
+.badge.g-상{background:var(--g-hi);color:#fff}
+.badge.g-상::before{background-image:var(--meter-hi)}
 .badge.g-중{background:var(--primary-soft);color:var(--primary);border:1px solid #b4bcec}
+.badge.g-중::before{background-image:var(--meter-mid)}
 .badge.g-하{background:#eef0f5;color:#555c74;border:1px solid #d5d9e6}
-.pill{display:inline-block;font-size:12.5px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);background:#fafbff;color:var(--muted)}
-.pill.none{background:var(--accent-soft);border-color:#f0d9ae;color:var(--accent-ink);font-weight:600}
+.badge.g-하::before{background-image:var(--meter-lo)}
+.pill{display:inline-block;font-size:14px;padding:3px 11px;border-radius:999px;border:1px solid var(--line);background:#fafbff;color:var(--muted)}
+.pill.none{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink);font-weight:600}
 .pill.has{background:#eef6ff;border-color:#c8def7;color:#245a9a}
-.tag{font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px;vertical-align:middle;margin-left:6px}
-.tag.mock{background:var(--accent-soft);color:var(--accent-ink);border:1px solid #f0d9ae}
+.tag{font-size:14px;font-weight:700;border-radius:7px;padding:2px 9px;vertical-align:middle;margin-left:6px}
+.tag.mock{background:var(--accent-soft);color:var(--accent-ink);border:1px solid var(--accent-line)}  /* '모의 데이터' 표시 — 삭제 금지 */
 .tag.real{background:#eef6ff;color:#245a9a;border:1px solid #c8def7}
 
-.d-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* ==========================================================================
+   12. 사업장 상세 화면
+   ========================================================================== */
+#view-detail.wrap{max-width:936px;padding-top:26px}
+#view-detail>.card:first-of-type{border-top:6px solid var(--bar)}   /* 맨 위 카드의 윗선 = 등급 색 */
+.d-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .d-head h1{margin:0;overflow-wrap:anywhere}
-.meta{margin:6px 0 12px;color:var(--muted)}
-.fixed-note{margin:0;background:var(--primary-soft);border-radius:10px;padding:10px 14px;font-size:14px;color:#1f2a72}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.stat{background:#f8f9fd;border:1px solid var(--line);border-radius:12px;padding:12px}
-.stat .k{font-size:12.5px;color:var(--muted)}
-.stat .v{font-size:22px;font-weight:800;color:var(--primary);letter-spacing:-.02em}
-.stat .v small{font-size:13px;font-weight:600;color:var(--muted)}
+#d-name{font-size:32px}
+.meta{margin:8px 0 14px;color:var(--muted)}
+.fixed-note{margin:0;background:var(--primary-soft);border-radius:14px;padding:12px 16px;font-size:16px;color:#1f2a72}
+
+/* 통계 타일: 첫 칸(신규취득)은 등급 색으로 채워 강조 */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.stat{background:linear-gradient(180deg,#fbfcff,#f3f5fc);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.stat .k{font-size:14px;color:var(--muted)}
+.stat .v{font-size:28px;font-weight:800;color:var(--primary);letter-spacing:-.03em;line-height:1.3}
+.stat .v small{font-size:14px;font-weight:600;color:var(--muted);letter-spacing:0}
+.stat:first-child{background:var(--bar-strong);border-color:transparent}
+.stat:first-child .k{color:rgba(255,255,255,.88)}
+.stat:first-child .v,.stat:first-child .v small{color:#fff}
+
+/* 월별 신규취득 막대그래프 (app.js가 그리는 SVG)
+   막대 색 = 사업장 등급 색(상=진한 남색, 중=중간 청색, 하=회색). 이전 달은 투명하게(30%), 가장 최근 달만 진하게.
+   등급은 상세 화면의 배지(#d-grade)로 정함(:has 를 지원하지 않는 아주 오래된 브라우저에서는 남색) */
+#view-detail{--bar:var(--g-hi);--bar-strong:var(--g-hi)}
+#view-detail:has(#d-grade.g-중){--bar:var(--g-mid);--bar-strong:#4453c7}
+#view-detail:has(#d-grade.g-하){--bar:var(--g-lo);--bar-strong:#5c647c}
 .chart{width:100%}
 .chart svg{display:block;width:100%;height:auto}
-.bar{fill:var(--primary)} .bar.zero{fill:#d5d9e6}
-.bar-val{font-size:12px;fill:var(--ink);text-anchor:middle;font-weight:700}
-.bar-lab{font-size:12px;fill:var(--muted);text-anchor:middle}
+.bar{fill:var(--bar,var(--primary));fill-opacity:.3}
+.bar:last-of-type{fill-opacity:1}
+.bar.zero{fill:#d5d9e6;fill-opacity:1}
+.bar-val{font-size:14px;fill:var(--ink);text-anchor:middle;font-weight:700}
+.bar-lab{font-size:14px;fill:var(--muted);text-anchor:middle}
 .axis{stroke:var(--line)}
-.hitbox{margin-top:14px;border-left:4px solid var(--accent);background:#fffaf1;padding:10px 14px;border-radius:6px;font-size:14px}
-.postcard{border:1px dashed #d8b36b;background:#fffaf1;border-radius:12px;padding:12px 14px}
-.profile{margin:8px 0 6px;font-size:14px}
-.seg.career{margin:6px 0 10px;flex-wrap:wrap}
-.postcard dl{display:grid;grid-template-columns:100px 1fr;gap:4px 10px;margin:8px 0 0;font-size:14px}
+
+.hitbox{margin-top:16px;border-left:4px solid var(--accent);background:#fffaf1;padding:12px 16px;border-radius:10px;font-size:16px}
+
+
+/* ==========================================================================
+   13. 고용24 공고 유무 카드
+   ========================================================================== */
+.postcard{border:1px dashed #d8b36b;background:#fffaf1;border-radius:16px;padding:14px 16px}
+.postcard dl{display:grid;grid-template-columns:100px 1fr;gap:4px 10px;margin:8px 0 0;font-size:16px}
 .postcard dt{color:var(--muted)} .postcard dd{margin:0}
-.ai-out{margin-top:14px;background:#f8f9fd;border:1px solid var(--line);border-radius:12px;padding:14px}
+
+
+/* ==========================================================================
+   14. AI 설명·지원 문구 초안
+   ========================================================================== */
+.profile{margin:8px 0 6px;font-size:16px}
+.samples{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.privacy{font-size:14px;color:var(--muted);margin:6px 0 12px}
+.ai-out{margin-top:16px;background:#f8f9fd;border:1px solid var(--line);border-left:4px solid var(--primary);border-radius:16px;padding:16px}  /* AI 결과 상자: 왼쪽 남색 줄 */
 .ai-out p{margin:0 0 6px;white-space:pre-wrap}
 .ai-out textarea{min-height:150px}
-.src{font-size:12.5px;color:var(--muted)}
-.samples{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
-.privacy{font-size:13px;color:var(--muted);margin:6px 0 12px}
+.src{font-size:14px;color:var(--muted)}                       /* 'AI가 생성한 문장입니다' 라벨 — 삭제 금지 */
 .loading{color:var(--muted)}
 .err{color:#b3261e}
 
-a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
-.official{margin:14px 0 6px}
-.foot{border-top:1px solid var(--line);background:#fff;color:var(--muted);font-size:13px;padding:18px 0 28px}
-.foot p{margin:4px 0}
-.limits{margin:8px 0;border:1px solid var(--line);border-radius:10px;background:#fafbff;padding:8px 12px}
-.limits summary{cursor:pointer;font-weight:700;color:var(--primary);min-height:32px;display:flex;align-items:center}
-.limits ul{margin:6px 0 4px;padding-left:18px}
-.limits li{margin:5px 0;line-height:1.55}
 
-@media (max-width:680px){
-  .grid3,.grid2{grid-template-columns:1fr}
-  .stats{grid-template-columns:1fr 1fr}
-  h1{font-size:20px}
-  .card{padding:16px}
-  .row.end .btn,.official .btn{width:100%}
-  .brand-text span{font-size:11.5px}
+/* ==========================================================================
+   15. 하단(출처·데이터 범위와 한계) — 짙은 남색, PC에서는 2단
+   ========================================================================== */
+.foot{background:#12173f;color:rgba(255,255,255,.88);font-size:14px;line-height:1.7;padding:36px 0 44px}
+.foot .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:56px;align-items:start}
+.foot p{margin:6px 0}
+.foot .wrap>p:nth-child(1){grid-column:1;grid-row:1}
+.foot .limits{grid-column:2;grid-row:1 / span 2}
+.foot .wrap>p:nth-child(3){grid-column:1;grid-row:2}
+.foot .wrap>p.small{grid-column:1 / -1;grid-row:3;margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.16)}
+.foot b{color:#fff}
+.foot a{color:#ffd28a}
+.limits{margin:6px 0;border:1px solid rgba(255,255,255,.22);border-radius:16px;background:rgba(255,255,255,.07);padding:8px 16px}
+.limits summary{cursor:pointer;font-weight:700;color:#ffd28a;min-height:36px;display:flex;align-items:center}
+.limits ul{margin:6px 0 4px;padding-left:18px}
+.limits li{margin:7px 0;line-height:1.6}
+
+
+/* ==========================================================================
+   16. 중간 폭(태블릿): 결과를 1열로, 소개 영역 이용 방법은 3칸 유지
+   ========================================================================== */
+@media (max-width:860px){
+  .cards{grid-template-columns:1fr}
+  .sbar{grid-template-columns:1fr}
+  .sbar .grid3{grid-template-columns:1fr}                       /* 태블릿 폭에서는 선택 칸을 위아래로(글자 잘림 방지) */
+  .sbar .field+.field::before{left:22px;right:22px;top:0;bottom:auto;width:auto;height:1px}
+  #btn-search{min-height:58px;width:100%}
+  .foot .wrap{grid-template-columns:1fr}
+  .foot .wrap>p:nth-child(1),.foot .limits,.foot .wrap>p:nth-child(3),.foot .wrap>p.small{grid-column:1;grid-row:auto}
 }
+
+
+/* ==========================================================================
+   17. 모바일(화면 폭 680px 이하) — 휴대폰에서만 덮어쓰는 설정
+   ========================================================================== */
+@media (max-width:680px){
+  .wrap{padding:0 16px}
+  .top-in{padding-top:9px;padding-bottom:9px}
+  .logo{width:36px;height:36px}
+  .brand-text strong{font-size:20px}
+  .brand-text span{display:none}                    /* 머리글의 긴 설명은 숨기고 소개 영역 맨 위에서 보여 줌 */
+  main{padding-bottom:32px}
+
+  /* 소개 영역: 일러스트는 숨기고 글·이용 방법만(화면 길이 절약) */
+  .hero{margin-top:12px;padding:32px 0 100px;border-radius:0 0 30px 30px}
+  .hero-in{grid-template-columns:1fr}
+  .hero-art{display:none}
+  .eyebrow{display:block;margin:0 0 12px;font-size:14px;font-weight:650;color:#ffd28a}
+  .hero h1{font-size:30px;margin-bottom:14px}
+  .hero .lead{font-size:16px;margin-bottom:24px}
+  .how{grid-template-columns:1fr;gap:8px}
+  .how li{flex-direction:row;align-items:center;gap:12px;padding:12px 15px;border-radius:16px}
+
+  /* 검색 패널·검색 바: 세로로 쌓기 */
+  .card.search{margin:-68px 0 28px;padding:16px 14px 20px;border-radius:26px}
+  .sbar{padding:6px;border-radius:20px}
+  .sbar .grid3{grid-template-columns:1fr}
+  .sbar .field{padding:11px 18px}
+  .sbar .field+.field::before{left:18px;right:18px;top:0;bottom:auto;width:auto;height:1px}
+  #btn-search{margin-top:4px;min-height:56px;font-size:17px}
+  .grade-row{flex-direction:column;align-items:flex-start;gap:16px}
+  .grid2{grid-template-columns:1fr}
+  .seg legend{float:none;width:100%;margin:0 0 8px}
+  .seg{flex-wrap:wrap}
+
+  /* 등급 안내: 옆으로 넘겨 보는 카드 3장(다음 카드가 살짝 보여 넘길 수 있음을 알려 줌) */
+  .grade-help{margin-top:22px;padding:20px 16px 18px}
+  .grade-help summary{flex-direction:column;align-items:flex-start;gap:12px}
+  .gh-scale{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px 16px;padding:2px 16px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .gh-scale::-webkit-scrollbar{display:none}
+  .gh-scale:focus-visible{outline:3px solid var(--primary);outline-offset:2px;border-radius:14px}
+  .gh-scale li,.gh-scale li:first-child,.gh-scale li:last-child{flex:0 0 80%;scroll-snap-align:start;padding:16px 16px 16px;border:1px solid var(--line);border-top:5px solid var(--c);border-radius:18px;background:#fff}
+
+  .stats{grid-template-columns:1fr 1fr}
+  .card{padding:20px 18px;border-radius:22px}
+  h1{font-size:24px}
+  #d-name{font-size:26px}
+  .official .btn{width:100%}
+
+  /* 결과 카드: 근거 수치를 3칸(첫 수치는 윗줄 전체)으로 */
+  .cards{gap:14px}
+  .item{padding:22px 18px 16px}
+  .item-name{font-size:18px}
+  .item-stats{grid-template-columns:repeat(3,minmax(0,1fr));justify-content:stretch;gap:14px 10px}
+  .item-stats div:first-child{grid-column:1 / -1}
+  .item-stats dd{font-size:19px}
+  .item-stats div:first-child dd{font-size:28px}
+
+  .foot{padding:30px 0 36px}
+}
+
+/* 움직임 줄이기 설정을 켠 사용자에게는 애니메이션을 끔(일러스트는 완성된 모습으로 보임) */
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+
+/* ==========================================================================
+   18. 나중에 덧붙인 규칙 (위의 @media 보다 뒤에 있어야 하므로 순서를 바꾸지 마세요)
+   ========================================================================== */
 .postcard .btn{margin-top:10px}
-.how{list-style:none;display:flex;flex-wrap:wrap;gap:8px 14px;margin:0 0 12px;padding:0;font-size:13.5px;color:var(--muted)}
-.how b{display:inline-block;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:var(--primary-soft);color:var(--primary);font-size:12px;margin-right:4px}
-.quick{margin:0 0 14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
-#quick-list{display:inline-flex;flex-wrap:wrap;gap:6px}

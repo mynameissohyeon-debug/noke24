@@ -1,4 +1,14 @@
 # Render Blueprint — 저장소 루트에 두고 'New → Blueprint'로 연결
+#
+# 파일  render.yaml — Render 서비스 설정(어떤 명령으로 설치·실행하고 어떤 환경변수를 쓰는지)
+# 자주 고치는 곳
+#   · 요금제 → plan: free  (심사 기간 상시 접속이 필요하면 starter)
+#   · 파이썬 버전 → PYTHON_VERSION     · AI 끔/켬 → LLM_MODE (auto: 키가 있으면 AI / template: 항상 기본 문장)
+#   · AI 호출 한도 → AI_PER_IP_10MIN(IP당 10분), AI_DAILY_CAP(서버 전체 하루)
+#     ※ AI_DAILY_CAP 은 이 파일 100, 코드 기본값 1500, .env.example 1500 으로 서로 다릅니다.
+#        실제 적용값은 Render 화면(Environment)에 입력된 값입니다. 심사 기간 전에 한 번 확인하세요.
+# 주의
+#   · 키·ID(ENNOIA_API_KEY 등)는 sync: false 입니다 — 값은 이 파일이 아니라 Render 화면에서만 입력합니다. 파일에 적지 마세요.
 services:
   - type: web
     name: noke24
@@ -25,4 +35,4 @@ services:
       - key: AI_PER_IP_10MIN
         value: "12"
       - key: AI_DAILY_CAP
-        value: "1500"
+        value: "100"

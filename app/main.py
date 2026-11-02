@@ -5,6 +5,37 @@
 - 엔노이아 키는 서버 환경변수로만 사용하며 화면·응답·로그로 내보내지 않는다.
 - AI 호출 실패·한도 초과 시 기본 문장(템플릿)으로 대체하고, 화면에 출처(AI/기본 문장)를 표시한다.
 """
+
+# ============================================================================
+# 파일  app/main.py — 웹 서버 본체 (FastAPI)
+# 역할  화면 파일 제공 + 데이터 조회 API(/api/…) + AI 설명·지원 문구 API. DB 는 읽기 전용(mode=ro)으로만 연다. 로그인·개인정보 저장 없음.
+#
+# 구역  (Ctrl+F 로 "§번호" 를 검색)
+#   §1  설정·로그·DB 경로
+#   §2  DB 연결·메타 정보
+#   §3  보안 헤더
+#   §4  요청 제한·캐시
+#   §5  DB 행 → 화면용 데이터
+#   §6  조회 API
+#   §7  AI 설명·지원 문구 API
+#   §8  화면 파일 제공
+#
+# 자주 고치는 곳
+#   · AI 호출 한도(IP당 10분, 하루 전체) → 코드가 아니라 Render 환경변수 AI_PER_IP_10MIN / AI_DAILY_CAP (아래 ※ 참고)
+#   · 한 번에 가져오는 사업장 수·건너뛰기 상한 → api_search 의 Query(le=50 / le=2000). app.js CONFIG.PAGE_SIZE 는 이 한도 이하여야 함
+#   · 지원 문구 입력 길이 → DraftIn 의 max_length (index.html 의 maxlength 와 같게)
+#   · 화면에 새 값 추가 → brief()/detail() 에 키 추가 → app.js 에서 읽기
+#   · 보안 헤더 → security_headers()   /   설명 결과 캐시 크기 → cache_put 의 3000
+#   ※ AI_DAILY_CAP: 코드 기본값 1500 / .env.example 1500 / render.yaml 100 으로 서로 다름. 실제 적용값은 Render 화면의 환경변수.
+#
+# 함께 봐야 하는 곳
+#   · app/static/app.js — brief/detail/get_meta 가 주는 키 이름을 그대로 읽음 (이름을 바꾸면 app.js 도 수정)
+#   · app/textgen.py(설명·문구 만들기), app/ennoia.py(AI 호출)
+#   · tools/build_data.py — 이 서버가 읽는 SQLite 표(biz, region, industry, meta, eis)의 원본. 열을 바꾸면 BIZ_SQL·brief·detail 도 확인
+#
+# 주의  이 머리말과 구역 표시는 주석입니다. 지워도 동작은 같지만, 고친 뒤에는 목록과 맞는지 확인하세요.
+# 확인  python tests/smoke_test.py   (프로젝트 루트에서, data/noke24.sqlite 필요)
+# ============================================================================
 import gzip
 import json
 import logging
@@ -25,6 +56,9 @@ from pydantic import BaseModel, Field
 from . import textgen
 from .ennoia import EnnoiaClient, EnnoiaError
 
+# ============================================================================
+# §1  설정·로그·DB 경로 — 환경변수(DB_PATH, CONTACT_EMAIL, AI_PER_IP_10MIN, AI_DAILY_CAP), 압축 DB(.gz) 자동 풀기
+# ============================================================================
 log = logging.getLogger("noke24")
 # Render 로그에서 AI 호출 소요시간이 보이도록 INFO 이상을 표준 출력으로 내보냄(프롬프트·접속자 정보는 기록하지 않음)
 if not log.handlers:
@@ -65,6 +99,9 @@ AI_DAILY_CAP = int(os.environ.get("AI_DAILY_CAP", "1500"))    # 서버 전체 �
 app = FastAPI(title="노크24", docs_url=None, redoc_url=None, openapi_url=None)
 ennoia = EnnoiaClient()
 
+# ============================================================================
+# §2  DB 연결·메타 정보 — db(): 읽기 전용 연결, get_meta(): 기준월·검증 수치·공고 출처(60초 보관)
+# ============================================================================
 _local = threading.local()
 
 
@@ -104,7 +141,9 @@ def get_meta():
     return out
 
 
-# ------------------------------------------------------------------ 보안 헤더
+# ============================================================================
+# §3  보안 헤더 — CSP 등. 외부 주소(글꼴·CDN) 허용은 권장하지 않음
+# ============================================================================
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     resp = await call_next(request)
@@ -122,7 +161,9 @@ async def security_headers(request: Request, call_next):
     return resp
 
 
-# ------------------------------------------------------------------ 요청 제한·캐시
+# ============================================================================
+# §4  요청 제한·캐시 — IP당 AI 호출 제한(Limiter), 하루 상한(daily_ok), 설명 결과 캐시(최대 3000건)
+# ============================================================================
 class Limiter:
     def __init__(self, n, window):
         self.n, self.window, self.hits, self.lock = n, window, {}, threading.Lock()
@@ -179,7 +220,9 @@ def cache_put(k, v):
             _cache.popitem(last=False)
 
 
-# ------------------------------------------------------------------ 변환
+# ============================================================================
+# §5  DB 행 → 화면용 데이터 — brief(): 목록 카드, detail(): 상세. 화면에 새 값을 주려면 여기에 키를 추가하고 app.js 에서 사용
+# ============================================================================
 def brief(r):
     return {
         "id": r["id"], "name": r["name"], "region": r["region"], "dong": r["dong"],
@@ -219,7 +262,9 @@ def get_biz(bid):
     return row
 
 
-# ------------------------------------------------------------------ API
+# ============================================================================
+# §6  조회 API — /healthz, /api/meta, /api/regions, /api/industries, /api/search, /api/biz/{id}
+# ============================================================================
 @app.api_route("/healthz", methods=["GET", "HEAD"])
 def healthz():
     return {"ok": True}
@@ -278,6 +323,9 @@ def api_biz(bid: int):
     return detail(get_biz(bid))
 
 
+# ============================================================================
+# §7  AI 설명·지원 문구 API — 한도 확인 → 엔노이아 호출 → 출력 검사 → 실패 시 기본 문장 (POST /api/biz/{id}/explain, /draft)
+# ============================================================================
 def _generate(kind, key, prompt, fallback, request):
     """AI 생성 → 검사 → 실패 시 기본 문장. (text, source) 반환"""
     if not ennoia.enabled:
@@ -339,7 +387,9 @@ def api_draft(bid: int, body: DraftIn, request: Request):
     return {"text": text, "source": src}
 
 
-# ------------------------------------------------------------------ 화면
+# ============================================================================
+# §8  화면 파일 제공 — / 는 index.html, /static/ 은 style.css·app.js·글꼴
+# ============================================================================
 @app.api_route("/", methods=["GET", "HEAD"])
 def index():
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
